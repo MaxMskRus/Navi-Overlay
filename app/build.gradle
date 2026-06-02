@@ -1,5 +1,11 @@
 plugins { id 'com.android.application' }
 
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file("key.properties")
+if (keystorePropsFile.exists()) {
+    keystoreProps.load(new FileInputStream(keystorePropsFile))
+}
+
 android {
     namespace 'com.navioverlay.car'
     compileSdk 34
@@ -12,13 +18,24 @@ android {
         applicationId 'com.navioverlay.car'
         minSdk 23
         targetSdk 34
-        versionCode 33
-        versionName 'v1.6'
+        versionCode 34
+        versionName 'v1.7'
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        release {
+            if (!keystoreProps.isEmpty()) {
+                storeFile rootProject.file(keystoreProps["storeFile"])
+                storePassword keystoreProps["storePassword"]
+                keyAlias keystoreProps["keyAlias"]
+                keyPassword keystoreProps["keyPassword"]
+            }
+        }
     }
 
     buildTypes {
@@ -28,6 +45,9 @@ android {
         release {
             minifyEnabled false
             shrinkResources false
+            if (!keystoreProps.isEmpty()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 

@@ -40,6 +40,8 @@ final class AppSelectionDialogHelper {
     static final int MODE_TRIGGERS = 0;
     static final int MODE_PLAYERS = 1;
     static final int MODE_CONFLICTS = 2;
+    static final int MODE_PERSIST_OVERLAY = 3;
+    static final int MODE_LOG_TARGET = 4;
 
     private static final int BG = 0xFF030712;
     private static final int BG_2 = 0xFF071021;
@@ -54,27 +56,46 @@ final class AppSelectionDialogHelper {
     private AppSelectionDialogHelper() {}
 
     static void show(Activity activity, Prefs prefs, int mode) {
+        show(activity, prefs, mode, null);
+    }
+
+    static void show(Activity activity, Prefs prefs, int mode, Runnable onDone) {
         boolean triggers = mode == MODE_TRIGGERS;
         boolean players = mode == MODE_PLAYERS;
+        boolean logTarget = mode == MODE_LOG_TARGET;
         final Dialog dialog = fullDialog(activity);
         LinearLayout box = dialogRoot(activity);
         dialog.setContentView(box);
 
         box.addView(tv(activity, tr(prefs,
-                mode == MODE_TRIGGERS ? "Приложения навигации" : (players ? "Аудио приложения" : "Приложения с приоритетным окном"),
-                mode == MODE_TRIGGERS ? "Navigation apps" : (players ? "Audio apps" : "Priority overlay apps")
+                mode == MODE_TRIGGERS ? "Приложения навигации"
+                        : (players ? "Аудио приложения"
+                        : (mode == MODE_PERSIST_OVERLAY ? "Приложения, при которых окно не скрывается"
+                        : (logTarget ? "Приложение для расширенной записи" : "Приложения с приоритетным окном"))),
+                mode == MODE_TRIGGERS ? "Navigation apps"
+                        : (players ? "Audio apps"
+                        : (mode == MODE_PERSIST_OVERLAY ? "Apps that do not hide the overlay"
+                        : (logTarget ? "App for extended recording" : "Priority overlay apps")))
         ), 24, TEXT, Typeface.BOLD, Gravity.CENTER), matchWrap());
         box.addView(tv(activity, tr(prefs,
                 mode == MODE_TRIGGERS
                         ? "Выбери приложения, поверх которых можно показывать окно."
                         : (players
                         ? "Выбери плееры, откуда брать название трека."
-                        : "Выбери приложения, чьи собственные окна должны временно иметь приоритет над overlay."),
+                        : (mode == MODE_PERSIST_OVERLAY
+                        ? "Выбери приложения, поверх которых overlay должен удерживаться и не скрываться."
+                        : (logTarget
+                        ? "Выбери одно приложение, для которого нужно писать подробные Accessibility-события, уведомления и реакции движка."
+                        : "Выбери приложения, чьи собственные окна должны временно иметь приоритет над overlay."))),
                 mode == MODE_TRIGGERS
                         ? "Choose apps over which the window may appear."
                         : (players
                         ? "Choose players used for track metadata."
-                        : "Choose apps whose own windows should temporarily take priority over the overlay.")
+                        : (mode == MODE_PERSIST_OVERLAY
+                        ? "Choose apps over which the overlay should be kept visible instead of hiding."
+                        : (logTarget
+                        ? "Choose one app for detailed Accessibility events, notifications and engine reactions."
+                        : "Choose apps whose own windows should temporarily take priority over the overlay.")))
         ), 14, MUTED, Typeface.NORMAL, Gravity.CENTER), matchWrap());
         space(activity, box, 14);
 
@@ -84,34 +105,38 @@ final class AppSelectionDialogHelper {
         search.setTextColor(TEXT);
         search.setHintTextColor(0xFF7F8EA3);
         search.setTextSize(16);
-        search.setBackground(Ui.stroke(FIELD, 1, STROKE, 18, activity));
+        search.setBackground(UiStyleHelper.inputBg(activity, 18));
         Ui.pad(search, 14, 12, 14, 12);
         box.addView(search, matchWrap());
 
-        LinearLayout quick = new LinearLayout(activity);
-        quick.setOrientation(LinearLayout.HORIZONTAL);
-        quick.setGravity(Gravity.CENTER);
-        quick.setClipChildren(false);
-        quick.setClipToPadding(false);
-        quick.setPadding(0, 0, 0, Ui.dp(activity, 2));
-        quick.addView(secondaryButton(activity, prefs, tr(prefs,
-                mode == MODE_TRIGGERS ? "Яндекс + карты" : (players ? "Популярные плееры" : "Полезные примеры"),
-                mode == MODE_TRIGGERS ? "Yandex + maps" : (players ? "Popular players" : "Useful examples")
-        ), null), quickButtonLp(activity, 1));
-        quick.addView(secondaryButton(activity, prefs, tr(prefs, "Очистить", "Clear"), null), quickButtonLp(activity, 1));
-        Button popular = (Button) quick.getChildAt(0);
-        Button clear = (Button) quick.getChildAt(1);
-        popular.setTextSize(triggers ? 14 : 13);
-        popular.setGravity(Gravity.CENTER);
-        popular.setMaxLines(2);
-        popular.setSingleLine(false);
-        popular.setEllipsize(null);
-        clear.setGravity(Gravity.CENTER);
-        clear.setMaxLines(1);
-        clear.setSingleLine(true);
-        LinearLayout.LayoutParams quickLp = smallGapLp(activity);
-        quickLp.bottomMargin = Ui.dp(activity, 6);
-        box.addView(quick, quickLp);
+        Button popular = null;
+        Button clear = null;
+        if (!logTarget) {
+            LinearLayout quick = new LinearLayout(activity);
+            quick.setOrientation(LinearLayout.HORIZONTAL);
+            quick.setGravity(Gravity.CENTER);
+            quick.setClipChildren(false);
+            quick.setClipToPadding(false);
+            quick.setPadding(0, 0, 0, Ui.dp(activity, 2));
+            quick.addView(secondaryButton(activity, prefs, tr(prefs,
+                    mode == MODE_TRIGGERS ? "Яндекс + карты" : (players ? "Популярные плееры" : "Полезные примеры"),
+                    mode == MODE_TRIGGERS ? "Yandex + maps" : (players ? "Popular players" : "Useful examples")
+            ), null), quickButtonLp(activity, 1));
+            quick.addView(secondaryButton(activity, prefs, tr(prefs, "Очистить", "Clear"), null), quickButtonLp(activity, 1));
+            popular = (Button) quick.getChildAt(0);
+            clear = (Button) quick.getChildAt(1);
+            popular.setTextSize(triggers ? 14 : 13);
+            popular.setGravity(Gravity.CENTER);
+            popular.setMaxLines(2);
+            popular.setSingleLine(false);
+            popular.setEllipsize(null);
+            clear.setGravity(Gravity.CENTER);
+            clear.setMaxLines(1);
+            clear.setSingleLine(true);
+            LinearLayout.LayoutParams quickLp = smallGapLp(activity);
+            quickLp.bottomMargin = Ui.dp(activity, 6);
+            box.addView(quick, quickLp);
+        }
 
         LinearLayout manualRow = new LinearLayout(activity);
         manualRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -122,7 +147,7 @@ final class AppSelectionDialogHelper {
         manualPackage.setTextColor(TEXT);
         manualPackage.setHintTextColor(0xFF7F8EA3);
         manualPackage.setTextSize(14);
-        manualPackage.setBackground(Ui.stroke(FIELD, 1, STROKE, 16, activity));
+        manualPackage.setBackground(UiStyleHelper.inputBg(activity, 16));
         Ui.pad(manualPackage, 12, 10, 12, 10);
         manualRow.addView(manualPackage, new LinearLayout.LayoutParams(0, Ui.dp(activity, 48), 1));
         Button addManual = secondaryButton(activity, prefs, tr(prefs, "Добавить", "Add"), null);
@@ -134,6 +159,7 @@ final class AppSelectionDialogHelper {
         box.addView(manualRow, manualRowLp);
 
         ScrollView sv = new ScrollView(activity);
+        UiStyleHelper.styleScrollView(sv);
         LinearLayout list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list);
@@ -148,21 +174,22 @@ final class AppSelectionDialogHelper {
             public void onTextChanged(CharSequence s, int start, int before, int count) { render[0].run(); }
             public void afterTextChanged(Editable s) {}
         });
-        popular.setOnClickListener(v -> {
-            Set<String> s = selectedSet(prefs, mode);
-            if (mode == MODE_TRIGGERS) Collections.addAll(s, Constants.DEFAULT_TRIGGER_PACKAGES);
-            else if (players) Collections.addAll(s, Constants.DEFAULT_PLAYER_PACKAGES);
-            else {
-                s.add("com.smart.driver.antiradar");
-                s.add("com.antiradar");
-            }
-            saveSelection(prefs, mode, s);
-            render[0].run();
-        });
-        clear.setOnClickListener(v -> {
-            saveSelection(prefs, mode, new HashSet<String>());
-            render[0].run();
-        });
+        if (popular != null) {
+            popular.setOnClickListener(v -> {
+                Set<String> s = selectedSet(prefs, mode);
+                if (mode == MODE_TRIGGERS) Collections.addAll(s, Constants.DEFAULT_TRIGGER_PACKAGES);
+                else if (players) Collections.addAll(s, Constants.DEFAULT_PLAYER_PACKAGES);
+                else Collections.addAll(s, Constants.KNOWN_RADAR_PACKAGES);
+                saveSelection(prefs, mode, s);
+                render[0].run();
+            });
+        }
+        if (clear != null) {
+            clear.setOnClickListener(v -> {
+                saveSelection(prefs, mode, new HashSet<String>());
+                render[0].run();
+            });
+        }
         addManual.setOnClickListener(v -> {
             String pkg = manualPackage.getText().toString().trim();
             if (pkg.length() < 3 || !pkg.contains(".")) {
@@ -170,6 +197,9 @@ final class AppSelectionDialogHelper {
                 return;
             }
             Set<String> s = selectedSet(prefs, mode);
+            if (logTarget) {
+                s.clear();
+            }
             s.add(pkg);
             saveSelection(prefs, mode, s);
             manualPackage.setText("");
@@ -178,6 +208,9 @@ final class AppSelectionDialogHelper {
         render[0].run();
         dialog.show();
         fitDialog(dialog, true);
+        if (onDone != null) {
+            dialog.setOnDismissListener(d -> onDone.run());
+        }
     }
 
     private static void renderApps(Activity activity, Prefs prefs, LinearLayout list, String q, int mode) {
@@ -195,13 +228,20 @@ final class AppSelectionDialogHelper {
             cb.setTextColor(TEXT);
             cb.setTextSize(15);
             cb.setButtonTintList(android.content.res.ColorStateList.valueOf(prefs.accentColor()));
-            cb.setBackground(Ui.stroke(CARD_2, 1, 0x223A4658, 16, activity));
+            cb.setBackground(UiStyleHelper.choiceBg(activity, 16, selected.contains(a.packageName), prefs.accentColor()));
             cb.setChecked(selected.contains(a.packageName));
             Ui.pad(cb, 12, 10, 12, 10);
             cb.setOnCheckedChangeListener((v, on) -> {
                 Set<String> s = selectedSet(prefs, mode);
-                if (on) s.add(a.packageName); else s.remove(a.packageName);
+                if (mode == MODE_LOG_TARGET) {
+                    s.clear();
+                    if (on) s.add(a.packageName);
+                } else {
+                    if (on) s.add(a.packageName); else s.remove(a.packageName);
+                }
                 saveSelection(prefs, mode, s);
+                cb.setBackground(UiStyleHelper.choiceBg(activity, 16, on, prefs.accentColor()));
+                if (mode == MODE_LOG_TARGET) renderApps(activity, prefs, list, q, mode);
             });
             list.addView(cb, smallGapLp(activity));
             count++;
@@ -212,12 +252,30 @@ final class AppSelectionDialogHelper {
     private static Set<String> selectedSet(Prefs prefs, int mode) {
         if (mode == MODE_TRIGGERS) return prefs.triggers();
         if (mode == MODE_PLAYERS) return prefs.players();
+        if (mode == MODE_PERSIST_OVERLAY) return prefs.persistOverlayApps();
+        if (mode == MODE_LOG_TARGET) {
+            HashSet<String> single = new HashSet<>();
+            String value = prefs.systemWindowLogTargetPackage();
+            if (value != null && !value.trim().isEmpty()) single.add(value.trim());
+            return single;
+        }
         return prefs.conflictApps();
     }
 
     private static void saveSelection(Prefs prefs, int mode, Set<String> values) {
         if (mode == MODE_TRIGGERS) prefs.setTriggers(values);
         else if (mode == MODE_PLAYERS) prefs.setPlayers(values);
+        else if (mode == MODE_PERSIST_OVERLAY) prefs.setPersistOverlayApps(values);
+        else if (mode == MODE_LOG_TARGET) {
+            String value = "";
+            for (String item : values) {
+                if (item != null && !item.trim().isEmpty()) {
+                    value = item.trim();
+                    break;
+                }
+            }
+            prefs.setSystemWindowLogTargetPackage(value);
+        }
         else prefs.setConflictApps(values);
     }
 
@@ -266,7 +324,7 @@ final class AppSelectionDialogHelper {
     private static LinearLayout dialogRoot(Activity activity) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(gradient(activity, BG, BG_2, 0));
+        box.setBackground(UiStyleHelper.appBackground(activity));
         Ui.pad(box, 18, 20, 18, 16);
         return box;
     }
@@ -292,7 +350,7 @@ final class AppSelectionDialogHelper {
         b.setTextSize(15);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setBackground(gradientButton(activity, prefs.accentColor(), lighten(prefs.accentColor(), 30), 18));
+        b.setBackground(UiStyleHelper.accentButtonBg(activity, prefs.accentColor(), UiStyleHelper.lighten(prefs.accentColor(), 30), 18));
         if (l != null) b.setOnClickListener(l);
         return b;
     }
@@ -311,7 +369,7 @@ final class AppSelectionDialogHelper {
         b.setMinimumWidth(0);
         b.setIncludeFontPadding(false);
         b.setPadding(Ui.dp(activity, 8), 0, Ui.dp(activity, 8), 0);
-        b.setBackground(Ui.stroke(CARD_2, 1, STROKE, 16, activity));
+        b.setBackground(UiStyleHelper.buttonBg(activity, 16));
         if (l != null) b.setOnClickListener(l);
         return b;
     }

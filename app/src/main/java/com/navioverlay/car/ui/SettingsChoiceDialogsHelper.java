@@ -2,6 +2,7 @@ package com.navioverlay.car.ui;
 
 import android.app.Dialog;
 import android.graphics.Typeface;
+import android.view.View;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -11,6 +12,7 @@ import com.navioverlay.car.core.OverlayFonts;
 import com.navioverlay.car.core.Prefs;
 import com.navioverlay.car.core.Ui;
 import com.navioverlay.car.overlay.TrackOverlayManager;
+import com.navioverlay.car.services.MonitorService;
 import java.util.ArrayList;
 
 final class SettingsChoiceDialogsHelper {
@@ -26,6 +28,7 @@ final class SettingsChoiceDialogsHelper {
         host.space(outer, 12);
 
         ScrollView sv = new ScrollView(host);
+        UiStyleHelper.styleScrollView(sv);
         sv.setFillViewport(false);
         LinearLayout box = new LinearLayout(host);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -52,7 +55,7 @@ final class SettingsChoiceDialogsHelper {
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(android.view.Gravity.CENTER);
             int selectedColor = controls ? prefs.controlsBorderColor() : prefs.borderColor();
-            cell.setBackground(Ui.stroke(MainActivity.CARD_2, 2, col == selectedColor ? prefs.accentColor() : MainActivity.STROKE_SOFT, 18, host));
+            cell.setBackground(UiStyleHelper.choiceBg(host, 18, col == selectedColor, prefs.accentColor()));
             Ui.pad(cell, 6, 6, 6, 6);
             TextView swatch = new TextView(host);
             swatch.setText(" ");
@@ -73,7 +76,7 @@ final class SettingsChoiceDialogsHelper {
                 int current = controls ? prefs.controlsBorderColor() : prefs.borderColor();
                 for (int i = 0; i < cells.size(); i++) {
                     boolean selected = values.get(i) == current;
-                    cells.get(i).setBackground(Ui.stroke(MainActivity.CARD_2, 2, selected ? prefs.accentColor() : MainActivity.STROKE_SOFT, 18, host));
+                    cells.get(i).setBackground(UiStyleHelper.choiceBg(host, 18, selected, prefs.accentColor()));
                 }
                 TrackOverlayManager.test(host);
             });
@@ -94,6 +97,7 @@ final class SettingsChoiceDialogsHelper {
         host.space(outer, 12);
 
         ScrollView sv = new ScrollView(host);
+        UiStyleHelper.styleScrollView(sv);
         LinearLayout box = new LinearLayout(host);
         box.setOrientation(LinearLayout.VERTICAL);
         Ui.pad(box, 0, 0, 0, 18);
@@ -109,7 +113,7 @@ final class SettingsChoiceDialogsHelper {
             final int fontIndex = i;
             LinearLayout row = new LinearLayout(host);
             row.setOrientation(LinearLayout.VERTICAL);
-            row.setBackground(Ui.stroke(MainActivity.CARD_2, 1, fontIndex == prefs.textFont() ? prefs.accentColor() : 0x223A4658, 16, host));
+            row.setBackground(UiStyleHelper.choiceBg(host, 16, fontIndex == prefs.textFont(), prefs.accentColor()));
             Ui.pad(row, 16, 14, 16, 14);
 
             TextView name = host.tv(OverlayFonts.nameAt(fontIndex), 16, fontIndex == prefs.textFont() ? prefs.accentColor() : MainActivity.TEXT, Typeface.BOLD, android.view.Gravity.START);
@@ -130,9 +134,10 @@ final class SettingsChoiceDialogsHelper {
             row.setOnClickListener(v -> {
                 prefs.setTextFont(fontIndex);
                 TrackOverlayManager.refresh(host);
+                TrackOverlayManager.test(host);
                 for (int j = 0; j < rows.size(); j++) {
                     boolean selected = j == prefs.textFont();
-                    rows.get(j).setBackground(Ui.stroke(MainActivity.CARD_2, 1, selected ? prefs.accentColor() : 0x223A4658, 16, host));
+                    rows.get(j).setBackground(UiStyleHelper.choiceBg(host, 16, selected, prefs.accentColor()));
                     names.get(j).setTextColor(selected ? prefs.accentColor() : MainActivity.TEXT);
                     samples.get(j).setTypeface(OverlayFonts.resolve(host, j, prefs.textBold()));
                     samples.get(j).getPaint().setFakeBoldText(prefs.textBold());
@@ -158,6 +163,7 @@ final class SettingsChoiceDialogsHelper {
         host.space(outer, 12);
 
         ScrollView sv = new ScrollView(host);
+        UiStyleHelper.styleScrollView(sv);
         LinearLayout box = new LinearLayout(host);
         box.setOrientation(LinearLayout.VERTICAL);
         Ui.pad(box, 0, 0, 0, 18);
@@ -176,12 +182,15 @@ final class SettingsChoiceDialogsHelper {
             rb.setTextSize(16);
             rb.setButtonTintList(android.content.res.ColorStateList.valueOf(prefs.accentColor()));
             rb.setChecked(value == selected);
-            rb.setBackground(Ui.stroke(MainActivity.CARD_2, 1, 0x223A4658, 18, host));
+            rb.setBackground(UiStyleHelper.choiceBg(host, 18, value == selected, prefs.accentColor()));
             Ui.pad(rb, 14, 12, 14, 12);
             rb.setOnClickListener(v -> {
                 prefs.setTextAlign(value);
                 TrackOverlayManager.refresh(host);
                 for (RadioButton radio : radios) radio.setChecked(radio == rb);
+                for (int j = 0; j < radios.size(); j++) {
+                    radios.get(j).setBackground(UiStyleHelper.choiceBg(host, 18, radios.get(j) == rb, prefs.accentColor()));
+                }
             });
             radios.add(rb);
             box.addView(rb, host.smallGapLp());
@@ -190,6 +199,137 @@ final class SettingsChoiceDialogsHelper {
         outer.addView(host.secondaryButton(host.tr("Готово", "Done"), v -> dialog.dismiss()), host.btnLp());
         dialog.show();
         host.fitDialog(dialog, true);
+    }
+
+    static void showTextOutputFormatDialog(MainActivity host) {
+        Prefs prefs = host.prefs();
+        showSimpleChoiceDialog(
+                host,
+                host.tr("Формат вывода текста", "Text output format"),
+                host.tr("Выбери, как показывать исполнителя и название трека в окне.", "Choose how artist and track title are shown in the window."),
+                new String[]{
+                        host.tr("Исполнитель - Трек", "Artist - Track"),
+                        host.tr("Трек - Исполнитель", "Track - Artist"),
+                        host.tr("Только трек", "Track only"),
+                        host.tr("Только исполнитель", "Artist only")
+                },
+                new int[]{
+                        Prefs.TEXT_FORMAT_ARTIST_TITLE,
+                        Prefs.TEXT_FORMAT_TITLE_ARTIST,
+                        Prefs.TEXT_FORMAT_TITLE_ONLY,
+                        Prefs.TEXT_FORMAT_ARTIST_ONLY
+                },
+                prefs.textOutputFormat(),
+                value -> {
+                    prefs.setTextOutputFormat(value);
+                }
+        );
+    }
+
+    static void showCompatibilityModeDialog(MainActivity host) {
+        Prefs prefs = host.prefs();
+        final Dialog dialog = host.fullDialog();
+        LinearLayout outer = host.dialogRoot();
+        dialog.setContentView(outer);
+        outer.addView(host.tv(host.tr("Режим совместимости", "Compatibility mode"), 24, MainActivity.TEXT, Typeface.BOLD, android.view.Gravity.CENTER), host.matchWrap());
+        outer.addView(host.tv(host.tr("Авто старается само подобрать поведение. Ручные режимы нужны, если конкретное устройство ведёт себя нестандартно.", "Auto tries to choose the right behavior itself. Manual modes are useful when a specific device behaves unusually."), 14, MainActivity.MUTED, Typeface.NORMAL, android.view.Gravity.CENTER), host.matchWrap());
+        host.space(outer, 12);
+
+        ScrollView sv = new ScrollView(host);
+        UiStyleHelper.styleScrollView(sv);
+        LinearLayout box = new LinearLayout(host);
+        box.setOrientation(LinearLayout.VERTICAL);
+        Ui.pad(box, 0, 0, 0, 18);
+        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
+        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        String[] labels = new String[] {
+                host.tr("Авто", "Auto"),
+                host.tr("Стандартный Android", "Standard Android"),
+                "Topway",
+                "Xiaomi / MIUI"
+        };
+        String[] hints = new String[] {
+                host.tr("Приложение само определяет подходящий режим по устройству и системе.", "The app detects a suitable mode automatically based on the device and system."),
+                host.tr("Чистая базовая логика без специальных поправок под кривые прошивки.", "Clean base logic without special vendor-specific workarounds."),
+                host.tr("Использует отдельные поправки для Topway, mute, reverse и системных окон.", "Uses dedicated adjustments for Topway, mute, reverse and system windows."),
+                host.tr("Использует отдельные поправки для MIUI, launcher-хвостов и возврата навигатора.", "Uses dedicated adjustments for MIUI, launcher tails and navigator restore behavior.")
+        };
+        int[] values = new int[] {
+                Prefs.COMPATIBILITY_AUTO,
+                Prefs.COMPATIBILITY_STANDARD,
+                Prefs.COMPATIBILITY_TOPWAY_TS10S,
+                Prefs.COMPATIBILITY_XIAOMI_MIUI
+        };
+        ArrayList<RadioButton> radios = new ArrayList<>();
+        int selected = prefs.compatibilityMode();
+        for (int i = 0; i < labels.length; i++) {
+            final int value = values[i];
+            LinearLayout cell = new LinearLayout(host);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setBackground(UiStyleHelper.choiceBg(host, 18, value == selected, prefs.accentColor()));
+            Ui.pad(cell, 14, 12, 14, 12);
+
+            RadioButton rb = new RadioButton(host);
+            rb.setText(labels[i]);
+            rb.setTextColor(MainActivity.TEXT);
+            rb.setTextSize(16);
+            rb.setButtonTintList(android.content.res.ColorStateList.valueOf(prefs.accentColor()));
+            rb.setChecked(value == selected);
+            cell.addView(rb, host.matchWrap());
+
+            TextView hint = host.tv(hints[i], 12, MainActivity.MUTED_2, Typeface.NORMAL, android.view.Gravity.START);
+            LinearLayout.LayoutParams hlp = host.matchWrap();
+            hlp.topMargin = Ui.dp(host, 4);
+            cell.addView(hint, hlp);
+
+            View.OnClickListener choose = v -> {
+                prefs.setCompatibilityMode(value);
+                MonitorService.poke(host);
+                host.refreshUiState();
+                for (RadioButton radio : radios) radio.setChecked(radio == rb);
+                for (int j = 0; j < box.getChildCount(); j++) {
+                    View child = box.getChildAt(j);
+                    if (child instanceof LinearLayout) {
+                        boolean isSelected = child == cell;
+                        child.setBackground(UiStyleHelper.choiceBg(host, 18, isSelected, prefs.accentColor()));
+                    }
+                }
+            };
+            rb.setOnClickListener(choose);
+            cell.setOnClickListener(choose);
+            radios.add(rb);
+            box.addView(cell, host.smallGapLp());
+        }
+
+        outer.addView(host.secondaryButton(host.tr("Готово", "Done"), v -> dialog.dismiss()), host.btnLp());
+        dialog.show();
+        host.fitDialog(dialog, true);
+    }
+
+    static void showMarqueeSpeedDialog(MainActivity host) {
+        Prefs prefs = host.prefs();
+        showSimpleChoiceDialog(
+                host,
+                host.tr("Скорость бегущей строки", "Marquee speed"),
+                host.tr("Выбери скорость горизонтальной прокрутки в фиксированном окне.", "Choose the horizontal scrolling speed in fixed-width mode."),
+                new String[]{
+                        host.tr("Медленно", "Slow"),
+                        host.tr("Обычно", "Normal"),
+                        host.tr("Быстро", "Fast"),
+                        host.tr("Очень быстро", "Very fast")
+                },
+                new int[]{
+                        Prefs.MARQUEE_SPEED_SLOW,
+                        Prefs.MARQUEE_SPEED_NORMAL,
+                        Prefs.MARQUEE_SPEED_FAST,
+                        Prefs.MARQUEE_SPEED_VERY_FAST
+                },
+                prefs.marqueeSpeed(),
+                value -> {
+                    prefs.setMarqueeSpeed(value);
+                }
+        );
     }
 
     static void showControlButtonsDialog(MainActivity host) {
@@ -201,6 +341,7 @@ final class SettingsChoiceDialogsHelper {
         host.space(outer, 12);
 
         ScrollView sv = new ScrollView(host);
+        UiStyleHelper.styleScrollView(sv);
         LinearLayout box = new LinearLayout(host);
         box.setOrientation(LinearLayout.VERTICAL);
         Ui.pad(box, 0, 0, 0, 18);
@@ -210,6 +351,51 @@ final class SettingsChoiceDialogsHelper {
         box.addView(host.menuButton(host.tr("Размер кнопок", "Button size"), host.tr("Маленькие, средние или крупные", "Small, medium or large"), v -> showControlButtonsSizeDialog(host)), host.smallGapLp());
         box.addView(host.menuButton(host.tr("Форма кнопок", "Button shape"), host.tr("Круглые, прямоугольные, квадратные или без рамок", "Round, rectangular, square or borderless"), v -> showControlButtonsShapeDialog(host)), host.smallGapLp());
         box.addView(host.menuButton(host.tr("Расстояние между кнопками", "Button spacing"), host.tr("Компактно, обычно или широко", "Compact, normal or wide"), v -> showControlButtonsSpacingDialog(host)), host.smallGapLp());
+        box.addView(host.previewButton(host.tr("Проверить окно", "Preview window"), v -> TrackOverlayManager.test(host)), host.btnLp());
+        outer.addView(host.secondaryButton(host.tr("Готово", "Done"), v -> dialog.dismiss()), host.btnLp());
+        dialog.show();
+        host.fitDialog(dialog, true);
+    }
+
+    private static void showSimpleChoiceDialog(MainActivity host, String title, String subtitle, String[] labels, int[] values, int selected, SettingsControlButtonsDialogsHelper.IntSetter setter) {
+        Prefs prefs = host.prefs();
+        final Dialog dialog = host.fullDialog();
+        LinearLayout outer = host.dialogRoot();
+        dialog.setContentView(outer);
+        outer.addView(host.tv(title, 24, MainActivity.TEXT, Typeface.BOLD, android.view.Gravity.CENTER), host.matchWrap());
+        outer.addView(host.tv(subtitle, 14, MainActivity.MUTED, Typeface.NORMAL, android.view.Gravity.CENTER), host.matchWrap());
+        host.space(outer, 12);
+
+        ScrollView sv = new ScrollView(host);
+        UiStyleHelper.styleScrollView(sv);
+        LinearLayout box = new LinearLayout(host);
+        box.setOrientation(LinearLayout.VERTICAL);
+        Ui.pad(box, 0, 0, 0, 18);
+        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
+        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        ArrayList<RadioButton> radios = new ArrayList<>();
+        for (int i = 0; i < labels.length; i++) {
+            final int value = values[i];
+            RadioButton rb = new RadioButton(host);
+            rb.setText(labels[i]);
+            rb.setTextColor(MainActivity.TEXT);
+            rb.setTextSize(16);
+            rb.setButtonTintList(android.content.res.ColorStateList.valueOf(prefs.accentColor()));
+            rb.setChecked(value == selected);
+            rb.setBackground(UiStyleHelper.choiceBg(host, 18, value == selected, prefs.accentColor()));
+            Ui.pad(rb, 14, 12, 14, 12);
+            rb.setOnClickListener(v -> {
+                setter.set(value);
+                TrackOverlayManager.refresh(host);
+                for (RadioButton radio : radios) radio.setChecked(radio == rb);
+                for (int j = 0; j < radios.size(); j++) {
+                    radios.get(j).setBackground(UiStyleHelper.choiceBg(host, 18, radios.get(j) == rb, prefs.accentColor()));
+                }
+            });
+            radios.add(rb);
+            box.addView(rb, host.smallGapLp());
+        }
         box.addView(host.previewButton(host.tr("Проверить окно", "Preview window"), v -> TrackOverlayManager.test(host)), host.btnLp());
         outer.addView(host.secondaryButton(host.tr("Готово", "Done"), v -> dialog.dismiss()), host.btnLp());
         dialog.show();
@@ -226,6 +412,7 @@ final class SettingsChoiceDialogsHelper {
         host.space(outer, 12);
 
         ScrollView sv = new ScrollView(host);
+        UiStyleHelper.styleScrollView(sv);
         LinearLayout box = new LinearLayout(host);
         box.setOrientation(LinearLayout.VERTICAL);
         Ui.pad(box, 0, 0, 0, 18);
@@ -248,11 +435,14 @@ final class SettingsChoiceDialogsHelper {
             rb.setTextSize(16);
             rb.setButtonTintList(android.content.res.ColorStateList.valueOf(prefs.accentColor()));
             rb.setChecked(value == selected);
-            rb.setBackground(Ui.stroke(MainActivity.CARD_2, 1, 0x223A4658, 18, host));
+            rb.setBackground(UiStyleHelper.choiceBg(host, 18, value == selected, prefs.accentColor()));
             Ui.pad(rb, 14, 12, 14, 12);
             rb.setOnClickListener(v -> {
                 prefs.setPauseBehavior(value);
                 for (RadioButton radio : radios) radio.setChecked(radio == rb);
+                for (int j = 0; j < radios.size(); j++) {
+                    radios.get(j).setBackground(UiStyleHelper.choiceBg(host, 18, radios.get(j) == rb, prefs.accentColor()));
+                }
             });
             radios.add(rb);
             box.addView(rb, host.smallGapLp());
@@ -262,208 +452,17 @@ final class SettingsChoiceDialogsHelper {
         host.fitDialog(dialog, true);
     }
 
-    static void showPositionDialog(MainActivity host) {
-        Prefs prefs = host.prefs();
-        final Dialog dialog = host.fullDialog();
-        LinearLayout outer = host.dialogRoot();
-        dialog.setContentView(outer);
-        outer.addView(host.tv(host.tr("Положение окна", "Window position"), 24, MainActivity.TEXT, Typeface.BOLD, android.view.Gravity.CENTER), host.matchWrap());
-        outer.addView(host.tv(host.tr("Выбери стандартное положение окна. Изменение применяется сразу.", "Choose a standard window position. Changes apply immediately."), 14, MainActivity.MUTED, Typeface.NORMAL, android.view.Gravity.CENTER), host.matchWrap());
-        host.space(outer, 12);
+    static void showPositionDialog(MainActivity host) { SettingsOverlayBehaviorDialogsHelper.showPositionDialog(host); }
 
-        ScrollView sv = new ScrollView(host);
-        LinearLayout box = new LinearLayout(host);
-        box.setOrientation(LinearLayout.VERTICAL);
-        Ui.pad(box, 0, 0, 0, 18);
-        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
-        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+    static void showReverseBehaviorDialog(MainActivity host) { SettingsOverlayBehaviorDialogsHelper.showReverseBehaviorDialog(host); }
 
-        String[] labels = new String[]{
-                host.tr("Верх слева", "Top left"),
-                host.tr("Верх по центру", "Top center"),
-                host.tr("Верх справа", "Top right"),
-                host.tr("Между верхом и центром слева", "Upper middle left"),
-                host.tr("Между верхом и центром по центру", "Upper middle center"),
-                host.tr("Между верхом и центром справа", "Upper middle right"),
-                host.tr("По центру слева", "Middle left"),
-                host.tr("Центр", "Center"),
-                host.tr("По центру справа", "Middle right"),
-                host.tr("Между центром и низом слева", "Lower middle left"),
-                host.tr("Между центром и низом по центру", "Lower middle center"),
-                host.tr("Между центром и низом справа", "Lower middle right"),
-                host.tr("Низ слева", "Bottom left"),
-                host.tr("Низ по центру", "Bottom center"),
-                host.tr("Низ справа", "Bottom right")
-        };
-        int[] positionValues = new int[]{
-                0, 1, 2,
-                7, 8, 9,
-                10, 3, 11,
-                12, 13, 14,
-                4, 5, 6
-        };
-        ArrayList<RadioButton> radios = new ArrayList<>();
-        int selected = prefs.selectedPosition();
+    static void showDesignPresetDialog(MainActivity host) { SettingsOverlayBehaviorDialogsHelper.showDesignPresetDialog(host); }
 
-        for (int i = 0; i < labels.length; i++) {
-            final int positionIndex = positionValues[i];
-            RadioButton rb = new RadioButton(host);
-            rb.setText(labels[i]);
-            rb.setTextColor(MainActivity.TEXT);
-            rb.setTextSize(16);
-            rb.setButtonTintList(android.content.res.ColorStateList.valueOf(prefs.accentColor()));
-            rb.setChecked(positionIndex == selected);
-            rb.setBackground(Ui.stroke(MainActivity.CARD_2, 1, 0x223A4658, 18, host));
-            Ui.pad(rb, 14, 12, 14, 12);
-            rb.setOnClickListener(v -> {
-                prefs.setPosition(positionIndex);
-                TrackOverlayManager.refresh(host);
-                for (int j = 0; j < radios.size(); j++) radios.get(j).setChecked(positionValues[j] == positionIndex);
-            });
-            radios.add(rb);
-            box.addView(rb, host.smallGapLp());
-        }
+    private static void showControlButtonsSizeDialog(MainActivity host) { SettingsControlButtonsDialogsHelper.showControlButtonsSizeDialog(host); }
 
-        box.addView(host.previewButton(host.tr("Проверить окно", "Preview window"), v -> TrackOverlayManager.test(host)), host.btnLp());
-        outer.addView(host.secondaryButton(host.tr("Готово", "Done"), v -> dialog.dismiss()), host.btnLp());
-        dialog.show();
-        host.fitDialog(dialog, true);
-    }
+    private static void showControlButtonsShapeDialog(MainActivity host) { SettingsControlButtonsDialogsHelper.showControlButtonsShapeDialog(host); }
 
-    static void showDesignPresetDialog(MainActivity host) {
-        Prefs prefs = host.prefs();
-        final Dialog dialog = host.fullDialog();
-        LinearLayout outer = host.dialogRoot();
-        dialog.setContentView(outer);
-        outer.addView(host.tv(host.tr("Пресет дизайна", "Design preset"), 24, MainActivity.TEXT, Typeface.BOLD, android.view.Gravity.CENTER), host.matchWrap());
-        outer.addView(host.tv(host.tr("Выбери готовый стиль формы и оформления overlay. Изменение применяется сразу.", "Choose a ready-made overlay shape and style. Changes apply immediately."), 14, MainActivity.MUTED, Typeface.NORMAL, android.view.Gravity.CENTER), host.matchWrap());
-        host.space(outer, 12);
-
-        ScrollView sv = new ScrollView(host);
-        LinearLayout box = new LinearLayout(host);
-        box.setOrientation(LinearLayout.VERTICAL);
-        Ui.pad(box, 0, 0, 0, 18);
-        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
-        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        String[] names = new String[]{
-                host.tr("Classic — как сейчас", "Classic — current look"),
-                host.tr("Minimal — тонкая тёмная плашка", "Minimal — slim dark plate"),
-                host.tr("Glass — плавные волны", "Glass — soft waves"),
-                host.tr("Car UI — авто-стиль", "Car UI — automotive style"),
-                host.tr("Soft — мягкая карточка", "Soft — soft card"),
-                host.tr("Contrast — контрастный стиль", "Contrast — contrast style"),
-                host.tr("Capsule — капсульная форма", "Capsule — capsule shape"),
-                host.tr("Premium — плотный тёмный стиль", "Premium — dense dark style"),
-                host.tr("Spikes — шипы", "Spikes — spikes"),
-                host.tr("Orbit — круглый стиль", "Orbit — round style")
-        };
-        ArrayList<RadioButton> radios = new ArrayList<>();
-        int selected = prefs.designPreset();
-
-        for (int i = 0; i < names.length; i++) {
-            final int presetIndex = i;
-            RadioButton rb = new RadioButton(host);
-            rb.setText(names[i]);
-            rb.setTextColor(MainActivity.TEXT);
-            rb.setTextSize(16);
-            rb.setButtonTintList(android.content.res.ColorStateList.valueOf(prefs.accentColor()));
-            rb.setChecked(presetIndex == selected);
-            rb.setBackground(Ui.stroke(MainActivity.CARD_2, 1, 0x223A4658, 18, host));
-            Ui.pad(rb, 14, 12, 14, 12);
-            rb.setOnClickListener(v -> {
-                prefs.setDesignPreset(presetIndex);
-                TrackOverlayManager.refresh(host);
-                for (int j = 0; j < radios.size(); j++) radios.get(j).setChecked(j == presetIndex);
-            });
-            radios.add(rb);
-            box.addView(rb, host.smallGapLp());
-        }
-
-        box.addView(host.previewButton(host.tr("Проверить окно", "Preview window"), v -> TrackOverlayManager.test(host)), host.btnLp());
-        outer.addView(host.secondaryButton(host.tr("Готово", "Done"), v -> dialog.dismiss()), host.btnLp());
-        dialog.show();
-        host.fitDialog(dialog, true);
-    }
-
-    private static void showControlButtonsSizeDialog(MainActivity host) {
-        Prefs prefs = host.prefs();
-        showControlButtonsChoiceDialog(
-                host,
-                host.tr("Размер кнопок", "Button size"),
-                host.tr("Выбери размер кнопок управления музыкой.", "Choose the size of media control buttons."),
-                new String[]{host.tr("Маленькие", "Small"), host.tr("Средние", "Medium"), host.tr("Крупные", "Large")},
-                new int[]{Prefs.CONTROLS_SIZE_SMALL, Prefs.CONTROLS_SIZE_MEDIUM, Prefs.CONTROLS_SIZE_LARGE},
-                prefs.controlsSize(),
-                prefs::setControlsSize);
-    }
-
-    private static void showControlButtonsShapeDialog(MainActivity host) {
-        Prefs prefs = host.prefs();
-        showControlButtonsChoiceDialog(
-                host,
-                host.tr("Форма кнопок", "Button shape"),
-                host.tr("Выбери форму и рамку кнопок управления.", "Choose the shape and border style of control buttons."),
-                new String[]{host.tr("Круглые", "Round"), host.tr("Прямоугольные", "Rectangular"), host.tr("Квадратные", "Square"), host.tr("Без рамок", "Borderless")},
-                new int[]{Prefs.CONTROLS_SHAPE_ROUND, Prefs.CONTROLS_SHAPE_RECT, Prefs.CONTROLS_SHAPE_SQUARE, Prefs.CONTROLS_SHAPE_BORDERLESS},
-                prefs.controlsShape(),
-                prefs::setControlsShape);
-    }
-
-    private static void showControlButtonsSpacingDialog(MainActivity host) {
-        Prefs prefs = host.prefs();
-        showControlButtonsChoiceDialog(
-                host,
-                host.tr("Расстояние между кнопками", "Button spacing"),
-                host.tr("Выбери, насколько кнопки должны быть разнесены друг от друга.", "Choose how far apart the buttons should be."),
-                new String[]{host.tr("Компактно", "Compact"), host.tr("Обычно", "Normal"), host.tr("Шире", "Wide")},
-                new int[]{Prefs.CONTROLS_SPACING_COMPACT, Prefs.CONTROLS_SPACING_NORMAL, Prefs.CONTROLS_SPACING_WIDE},
-                prefs.controlsSpacing(),
-                prefs::setControlsSpacing);
-    }
-
-    private interface IntSetter { void set(int value); }
-
-    private static void showControlButtonsChoiceDialog(MainActivity host, String title, String subtitle, String[] labels, int[] values, int selected, IntSetter setter) {
-        Prefs prefs = host.prefs();
-        final Dialog dialog = host.fullDialog();
-        LinearLayout outer = host.dialogRoot();
-        dialog.setContentView(outer);
-        outer.addView(host.tv(title, 24, MainActivity.TEXT, Typeface.BOLD, android.view.Gravity.CENTER), host.matchWrap());
-        outer.addView(host.tv(subtitle, 14, MainActivity.MUTED, Typeface.NORMAL, android.view.Gravity.CENTER), host.matchWrap());
-        host.space(outer, 12);
-
-        ScrollView sv = new ScrollView(host);
-        LinearLayout box = new LinearLayout(host);
-        box.setOrientation(LinearLayout.VERTICAL);
-        Ui.pad(box, 0, 0, 0, 18);
-        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
-        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        ArrayList<RadioButton> radios = new ArrayList<>();
-        for (int i = 0; i < labels.length; i++) {
-            final int value = values[i];
-            RadioButton rb = new RadioButton(host);
-            rb.setText(labels[i]);
-            rb.setTextColor(MainActivity.TEXT);
-            rb.setTextSize(16);
-            rb.setButtonTintList(android.content.res.ColorStateList.valueOf(prefs.accentColor()));
-            rb.setChecked(value == selected);
-            rb.setBackground(Ui.stroke(MainActivity.CARD_2, 1, 0x223A4658, 18, host));
-            Ui.pad(rb, 14, 12, 14, 12);
-            rb.setOnClickListener(v -> {
-                setter.set(value);
-                TrackOverlayManager.refresh(host);
-                for (RadioButton radio : radios) radio.setChecked(radio == rb);
-            });
-            radios.add(rb);
-            box.addView(rb, host.smallGapLp());
-        }
-        box.addView(host.previewButton(host.tr("Проверить окно", "Preview window"), v -> TrackOverlayManager.test(host)), host.btnLp());
-        outer.addView(host.secondaryButton(host.tr("Готово", "Done"), v -> dialog.dismiss()), host.btnLp());
-        dialog.show();
-        host.fitDialog(dialog, true);
-    }
+    private static void showControlButtonsSpacingDialog(MainActivity host) { SettingsControlButtonsDialogsHelper.showControlButtonsSpacingDialog(host); }
 
     private static int[] borderPalette() {
         return new int[]{

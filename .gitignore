@@ -8,6 +8,8 @@ app/outputs/
 buildSrc/build/
 **/build/
 local.properties
+key.properties
+*.jks
 *.iml
 *.apk
 captures/

@@ -41,12 +41,17 @@ It is built for people who want music info and controls visible without constant
 - 🧭 navigation-aware display mode
 - 🌐 floating mode without navigation
 - ⏮ ⏯ ⏭ media control buttons inside the overlay
+- ❤️ Yandex Music like/dislike buttons with position, size, spacing, offset, and color settings
 - 👈 👉 swipe left/right to switch tracks
 - 🖼 album art support
 - 📐 fixed-width mode with two-finger resize
-- 🎨 deep customization for text, colors, borders, fonts, and presets
+- 🧩 compatibility modes for Standard Android, Topway, and Xiaomi / MIUI
+- 📝 text outline, text output format, and marquee speed / delay controls
+- 🎨 deep customization for text, colors, borders, fonts, presets, and reaction icon styling
 - 🌙 auto-hide timer or always-visible mode
 - 🔉 optional volume-dim effect
+- 🚘 reverse-camera behavior modes and optional radar dimming
+- 📋 built-in diagnostics, system-window recording, and feature descriptions
 - 🌍 English and Russian UI
 
 ### 🧩 Main Use Cases
@@ -67,12 +72,14 @@ Lock the popup width and resize it with two fingers like zooming an image.
 
 | Section | What You Can Configure |
 |---|---|
-| `Main` | Enable app, show only over selected apps, English UI |
-| `Apps` | Navigation apps and music players |
-| `Text settings` | Text size, font, bold text, text shadow |
-| `Window settings` | Transparency, corner radius, border width, offsets, display time, position, design preset |
-| `Color settings` | Window, border, control, artist, and title colors |
-| `Extra features` | Media buttons, swipe tracks, snap, volume dim, floating mode, album art, hide with navigation, fixed window, always show |
+| `Status` | Engine summary, current compatibility mode, current app state, and detailed status view |
+| `Apps` | Navigation apps, audio apps, priority-window apps, and apps that should not hide the overlay |
+| `Text settings` | Text size, font, bold text, shadow, outline, output format, marquee delay, and marquee speed |
+| `Window settings` | Transparency, corner radius, border width, offsets, display time, position, design preset, pause behavior, reverse behavior, and fixed window |
+| `Color settings` | Window, border, text, outline, seek bar, controls, and reaction icon colors |
+| `Extra features` | Media buttons, swipe tracks, snap, volume dim, radar dim, floating mode, album art, hide with navigation, fixed window, always show, and Yandex Music reactions |
+| `Permissions` | Overlay, notifications, accessibility, and usage access entry points |
+| `Diagnostics` | System-window recording, reports, recent tracks, feature descriptions, and setup guide |
 
 ### 🎨 Customization Highlights
 
@@ -82,6 +89,9 @@ You can tune:
 - font style
 - bold text
 - text shadow
+- text outline and outline color
+- text output format
+- marquee delay and marquee speed
 - window transparency
 - corner radius
 - border thickness
@@ -89,6 +99,7 @@ You can tune:
 - display duration
 - position preset
 - design preset
+- compatibility mode
 - artist/title colors separately
 - control border colors
 
@@ -144,12 +155,17 @@ If you found a security-sensitive issue, see [SECURITY.md](./SECURITY.md).
 - 🧭 показ поверх выбранных навигаторов
 - 🌐 работа без навигатора в floating-режиме
 - ⏮ ⏯ ⏭ кнопки управления музыкой в overlay
+- ❤️ кнопки лайка и дизлайка Яндекс Музыки с настройкой положения, размера, цвета и отступов
 - 👈 👉 свайп для переключения треков
 - 🖼 отображение обложки
 - 📐 режим фиксированного размера окна
-- 🎨 гибкая настройка текста, цветов, рамки и пресетов
+- 🧩 режимы совместимости для обычного Android, Topway и Xiaomi / MIUI
+- 📝 контур текста, формат вывода и отдельные настройки бегущей строки
+- 🎨 гибкая настройка текста, цветов, рамки, пресетов и стиля reaction-значков
 - 🌙 таймер скрытия или постоянный показ
 - 🔉 приглушение окна во время изменения громкости
+- 🚘 отдельные режимы поведения окна при заднем ходе и приглушение при антирадаре
+- 📋 встроенная диагностика, запись системных окон и описания функций
 - 🌍 интерфейс на русском и английском
 
 ### 🧩 Типовые сценарии
@@ -170,12 +186,14 @@ If you found a security-sensitive issue, see [SECURITY.md](./SECURITY.md).
 
 | Раздел | Что настраивается |
 |---|---|
-| `Главное` | Включение приложения, показ только поверх выбранных приложений, English UI |
-| `Приложения` | Навигаторы и музыкальные плееры |
-| `Настройки текста` | Размер текста, шрифт, жирный шрифт, тень текста |
-| `Настройки окна` | Прозрачность, скругление, толщина рамки, отступы, время показа, положение, пресет дизайна |
-| `Настройки цвета` | Цвет окна, рамки, кнопок, исполнителя, названия песни |
-| `Дополнительные функции` | Кнопки, свайп, магнит, приглушение, floating, обложка, сворачивание с навигацией, фиксированное окно, постоянный показ |
+| `Состояние` | Сводка по движку, текущий режим совместимости, состояние приложения и подробный статус |
+| `Приложения` | Навигаторы, музыкальные плееры, приложения с приоритетным окном и приложения, при которых overlay не скрывается |
+| `Настройки текста` | Размер текста, шрифт, жирный шрифт, тень, контур, формат вывода и настройки бегущей строки |
+| `Настройки окна` | Прозрачность, скругление, толщина рамки, отступы, время показа, положение, пресет дизайна, поведение при паузе, заднем ходе и фиксированное окно |
+| `Настройки цвета` | Цвет окна, рамки, текста, контура, seek bar, кнопок и значков лайка/дизлайка |
+| `Дополнительные функции` | Кнопки, свайп, магнит, приглушение, антирадар, floating, обложка, сворачивание с навигацией, постоянный показ и лайк/дизлайк Я.Музыка |
+| `Разрешения` | Быстрые переходы к настройкам разрешений |
+| `Диагностика` | Запись системных окон, отчёты, история треков, описание функций и инструкция по настройке |
 
 ### 🎨 Что можно настроить
 
@@ -183,6 +201,9 @@ If you found a security-sensitive issue, see [SECURITY.md](./SECURITY.md).
 - шрифт;
 - жирный шрифт;
 - тень текста;
+- контур текста и его цвет;
+- формат вывода текста;
+- паузу и скорость бегущей строки;
 - прозрачность окна;
 - скругление углов;
 - толщину рамки;
@@ -190,6 +211,7 @@ If you found a security-sensitive issue, see [SECURITY.md](./SECURITY.md).
 - время показа;
 - положение окна;
 - пресет дизайна;
+- режим совместимости;
 - цвет окна;
 - цвет рамки;
 - цвет рамок кнопок;

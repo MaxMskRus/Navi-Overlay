@@ -2,11 +2,14 @@ package com.navioverlay.car.overlay;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Drawable;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.navioverlay.car.core.GlassPanelDrawable;
 import com.navioverlay.car.core.OverlayShapeDrawable;
 import com.navioverlay.car.core.Prefs;
 import com.navioverlay.car.core.Ui;
@@ -26,11 +29,9 @@ final class OverlayRenderHelper {
         if (panelView == null) return;
         Drawable drawable;
         if (design == 2) {
-            drawable = new OverlayShapeDrawable(bgColor, strokeColor, Ui.dp(c, corner), Ui.dp(c, strokeWidth), OverlayShapeDrawable.STYLE_WAVE);
+            drawable = new GlassPanelDrawable(Ui.dp(c, corner), Ui.dp(c, Math.max(1, strokeWidth)), strokeColor);
         } else if (design == 3) {
             drawable = new OverlayShapeDrawable(bgColor, strokeColor, Ui.dp(c, corner), Ui.dp(c, strokeWidth), OverlayShapeDrawable.STYLE_TECH);
-        } else if (design == 8) {
-            drawable = new OverlayShapeDrawable(bgColor, strokeColor, Ui.dp(c, corner), Ui.dp(c, strokeWidth), OverlayShapeDrawable.STYLE_SPIKES);
         } else if (design == 9) {
             drawable = new OverlayShapeDrawable(bgColor, strokeColor, Ui.dp(c, corner), Ui.dp(c, strokeWidth), OverlayShapeDrawable.STYLE_OVAL);
         } else if (design == 7) {
@@ -55,6 +56,13 @@ final class OverlayRenderHelper {
         if (albumArtView != null) albumArtView.setAlpha(albumArtView.getVisibility() == ImageView.VISIBLE ? alpha : 0f);
         if (controlsRow != null) controlsRow.setAlpha(alpha);
         if (seekContainer != null) seekContainer.setAlpha(alpha);
+    }
+
+    static void applyContentDimAlpha(TextView lineView, ImageView albumArtView, LinearLayout controlsRow, LinearLayout seekContainer,
+                                     LinearLayout reactionTopRow, LinearLayout reactionBottomRow, LinearLayout reactionLeftSlot, LinearLayout reactionRightSlot,
+                                     ImageView likeView, ImageView dislikeView, float alpha) {
+        // Keep the old pre-reactions dim contour narrow for stability.
+        applyContentDimAlpha(lineView, albumArtView, controlsRow, seekContainer, alpha);
     }
 
     static int windowPercentToDrawableAlpha(int alphaPercent) {

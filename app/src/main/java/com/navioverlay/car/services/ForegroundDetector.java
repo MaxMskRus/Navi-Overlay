@@ -16,13 +16,51 @@ import java.util.Locale;
 import java.util.Set;
 
 public final class ForegroundDetector { private ForegroundDetector(){}
+    private static volatile long usageLastScanAt = 0L;
+    private static volatile String usageForegroundPackage = "";
+    private static volatile long usageForegroundEventAt = 0L;
+    private static final long USAGE_LOOKBACK_MS = 15_000L;
+    private static final long USAGE_SCAN_OVERLAP_MS = 2_000L;
+
     @SuppressLint("WrongConstant")
     public static boolean hasUsageAccess(Context c){
         if (hasUsageAccessByAppOps(c)) return true;
         return hasUsageAccessByProbe(c);
     }
     public static boolean isAccessibilityEnabled(Context c){ String enabled= Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES); return enabled!=null && enabled.toLowerCase(Locale.ROOT).contains(c.getPackageName().toLowerCase(Locale.ROOT)+"/"); }
-    public static String currentByUsage(Context c){ if(!hasUsageAccess(c))return ""; try{long end=System.currentTimeMillis(),start=end-20000; UsageStatsManager u=(UsageStatsManager)c.getSystemService(Context.USAGE_STATS_SERVICE); UsageEvents ev=u.queryEvents(start,end); UsageEvents.Event e=new UsageEvents.Event(); String last=""; while(ev.hasNextEvent()){ev.getNextEvent(e); int t=e.getEventType(); if(t==UsageEvents.Event.MOVE_TO_FOREGROUND || (Build.VERSION.SDK_INT>=29 && t==UsageEvents.Event.ACTIVITY_RESUMED)) last=e.getPackageName();} return last==null?"":last;}catch(Exception e){return "";} }
+    public static String currentByUsage(Context c){
+        if(!hasUsageAccess(c)) return "";
+        try{
+            long end = System.currentTimeMillis();
+            long start = usageLastScanAt > 0L
+                    ? Math.max(end - USAGE_LOOKBACK_MS, usageLastScanAt - USAGE_SCAN_OVERLAP_MS)
+                    : end - USAGE_LOOKBACK_MS;
+            UsageStatsManager u = (UsageStatsManager)c.getSystemService(Context.USAGE_STATS_SERVICE);
+            if (u == null) return "";
+            UsageEvents ev = u.queryEvents(start, end);
+            UsageEvents.Event e = new UsageEvents.Event();
+            while(ev != null && ev.hasNextEvent()){
+                ev.getNextEvent(e);
+                String pkg = normalizeUsagePackage(e.getPackageName());
+                if (pkg.isEmpty()) continue;
+                int t = e.getEventType();
+                long ts = e.getTimeStamp();
+                if (isUsageForegroundEvent(t)) {
+                    usageForegroundPackage = pkg;
+                    usageForegroundEventAt = ts;
+                    continue;
+                }
+                if (isUsageBackgroundEvent(t) && pkg.equals(usageForegroundPackage)) {
+                    usageForegroundPackage = "";
+                    usageForegroundEventAt = ts;
+                }
+            }
+            usageLastScanAt = end;
+            String candidate = usageForegroundPackage == null ? "" : usageForegroundPackage;
+            if (shouldIgnoreUsagePackage(c, candidate)) return "";
+            return candidate;
+        }catch(Exception e){return "";}
+    }
 
     @SuppressLint("WrongConstant")
     private static boolean hasUsageAccessByAppOps(Context c){
@@ -59,6 +97,38 @@ public final class ForegroundDetector { private ForegroundDetector(){}
             }
             return false;
         }catch(Exception e){return false;}
+    }
+
+    private static boolean isUsageForegroundEvent(int eventType) {
+        return eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+                || (Build.VERSION.SDK_INT >= 29 && eventType == UsageEvents.Event.ACTIVITY_RESUMED);
+    }
+
+    private static boolean isUsageBackgroundEvent(int eventType) {
+        return eventType == UsageEvents.Event.MOVE_TO_BACKGROUND
+                || (Build.VERSION.SDK_INT >= 29
+                && (eventType == UsageEvents.Event.ACTIVITY_PAUSED
+                || eventType == UsageEvents.Event.ACTIVITY_STOPPED));
+    }
+
+    private static String normalizeUsagePackage(String pkg) {
+        return pkg == null ? "" : pkg.trim();
+    }
+
+    private static boolean shouldIgnoreUsagePackage(Context c, String pkg) {
+        if (TextUtils.isEmpty(pkg)) return true;
+        if (pkg.equals(c.getPackageName())) return true;
+        if ("android".equals(pkg)) return true;
+        if (pkg.contains("systemui")) return true;
+        if ("com.google.android.permissioncontroller".equals(pkg)
+                || "com.android.permissioncontroller".equals(pkg)) {
+            return true;
+        }
+        if (ForegroundState.isReverseCameraPackage(pkg)) return true;
+        return Prefs.isTopwayCompatibilityActive()
+                && ("com.tw.service".equals(pkg)
+                || "com.tw.vol".equals(pkg)
+                || "com.syu.carui".equals(pkg));
     }
 
     /**

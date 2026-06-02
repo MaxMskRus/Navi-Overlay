@@ -53,7 +53,28 @@ public final class TrackSnapshot {
         if (s == null) return "";
         s = s.replace('\n', ' ').replace('\r', ' ').trim();
         while (s.contains("  ")) s = s.replace("  ", " ");
+        String normalized = s
+                .replace("<", "")
+                .replace(">", "")
+                .replace("[", "")
+                .replace("]", "")
+                .replace("(", "")
+                .replace(")", "")
+                .trim()
+                .toLowerCase();
         if (s.equalsIgnoreCase("null") || s.equals("—") || s.equals("-")) return "";
+        if (normalized.isEmpty()) return "";
+        if (normalized.equals("unknown")
+                || normalized.equals("unknown artist")
+                || normalized.equals("unknown title")
+                || normalized.equals("unknown album")
+                || normalized.equals("неизвестно")
+                || normalized.equals("неизвестный")
+                || normalized.equals("неизвестный исполнитель")
+                || normalized.equals("неизвестный трек")
+                || normalized.equals("без названия")) {
+            return "";
+        }
         return s;
     }
 

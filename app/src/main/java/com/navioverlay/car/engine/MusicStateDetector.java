@@ -28,6 +28,7 @@ import java.util.List;
  */
 public final class MusicStateDetector {
     private static final long LAST_GOOD_TTL_MS = 1500L;
+    private static final long LAST_GOOD_PAUSED_KEEP_TTL_MS = 30L * 60L * 1000L;
 
     private final Context app;
     private final Prefs prefs;
@@ -63,6 +64,20 @@ public final class MusicStateDetector {
 
         if (audioActive && lastGood.hasText() && System.currentTimeMillis() - lastGoodAt < LAST_GOOD_TTL_MS) {
             return persistSeenTrack(new TrackSnapshot(lastGood.sourcePackage, lastGood.title, lastGood.artist, true, TrackSnapshot.SOURCE_LAST_GOOD, lastGood.albumArt, lastGood.durationMs, lastGood.positionMs));
+        }
+        if (prefs.pauseBehavior() == Prefs.PAUSE_BEHAVIOR_KEEP
+                && lastGood.hasText()
+                && System.currentTimeMillis() - lastGoodAt < LAST_GOOD_PAUSED_KEEP_TTL_MS) {
+            return persistSeenTrack(new TrackSnapshot(
+                    lastGood.sourcePackage,
+                    lastGood.title,
+                    lastGood.artist,
+                    false,
+                    TrackSnapshot.SOURCE_LAST_GOOD,
+                    lastGood.albumArt,
+                    lastGood.durationMs,
+                    lastGood.positionMs
+            ));
         }
         return TrackSnapshot.empty();
     }
@@ -298,6 +313,77 @@ public final class MusicStateDetector {
             Logx.e("enrichWithLivePlaybackState failed", t);
         }
         return base;
+    }
+
+    public static boolean hasYandexReactionCustomActions(Context context) {
+        return findYandexReactionCustomAction(context, false) != null
+                && findYandexReactionCustomAction(context, true) != null;
+    }
+
+    public static boolean performYandexReactionCustomAction(Context context, boolean dislike) {
+        ReactionCustomAction found = findYandexReactionCustomAction(context, dislike);
+        if (found == null || found.controller == null || found.action == null) return false;
+        try {
+            found.controller.getTransportControls().sendCustomAction(found.action.getAction(), null);
+            return true;
+        } catch (Throwable t) {
+            Logx.e("Yandex Music custom reaction action failed", t);
+            return false;
+        }
+    }
+
+    private static ReactionCustomAction findYandexReactionCustomAction(Context context, boolean dislike) {
+        if (context == null) return null;
+        try {
+            Context app = context.getApplicationContext();
+            MediaSessionManager msm = (MediaSessionManager) app.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            ComponentName listener = new ComponentName(app, MusicNotificationListenerService.class);
+            List<MediaController> controllers = msm == null ? null : msm.getActiveSessions(listener);
+            if (controllers == null) return null;
+
+            for (MediaController controller : controllers) {
+                if (controller == null) continue;
+                if (!"ru.yandex.music".equals(controller.getPackageName())) continue;
+                PlaybackState state = controller.getPlaybackState();
+                List<PlaybackState.CustomAction> actions = state == null ? null : state.getCustomActions();
+                if (actions == null) continue;
+
+                for (PlaybackState.CustomAction action : actions) {
+                    if (action == null) continue;
+                    String probe = ((action.getAction() == null ? "" : action.getAction()) + " "
+                            + (action.getName() == null ? "" : action.getName().toString()))
+                            .trim()
+                            .toLowerCase(java.util.Locale.ROOT);
+
+                    boolean looksDislike = probe.contains("dislike")
+                            || probe.contains("thumb_down")
+                            || probe.contains("thumbdown")
+                            || probe.contains("не нравится");
+                    boolean looksLike = !looksDislike && (
+                            probe.contains("like")
+                                    || probe.contains("thumb_up")
+                                    || probe.contains("thumbup")
+                                    || probe.contains("нравится")
+                    );
+
+                    if (dislike && looksDislike) return new ReactionCustomAction(controller, action);
+                    if (!dislike && looksLike) return new ReactionCustomAction(controller, action);
+                }
+            }
+        } catch (Throwable t) {
+            Logx.e("find Yandex Music custom reaction action failed", t);
+        }
+        return null;
+    }
+
+    private static final class ReactionCustomAction {
+        final MediaController controller;
+        final PlaybackState.CustomAction action;
+
+        ReactionCustomAction(MediaController controller, PlaybackState.CustomAction action) {
+            this.controller = controller;
+            this.action = action;
+        }
     }
 
     private boolean isAudioPlaybackActive() {

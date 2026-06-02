@@ -1,6 +1,7 @@
 package com.navioverlay.car.overlay;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.widget.LinearLayout;
@@ -16,8 +17,8 @@ final class MediaControlsLayoutHelper {
         if (controlsRow == null) return;
         int textSize = Math.max(1, p.textSize());
         float sizeScale = 1f;
-        if (p.controlsSize() == Prefs.CONTROLS_SIZE_SMALL) sizeScale = 0.88f;
-        else if (p.controlsSize() == Prefs.CONTROLS_SIZE_LARGE) sizeScale = 1.16f;
+        if (p.controlsSize() == Prefs.CONTROLS_SIZE_SMALL) sizeScale = 0.72f;
+        else if (p.controlsSize() == Prefs.CONTROLS_SIZE_LARGE) sizeScale = 1.34f;
         int buttonBaseDp = Math.max(34, Math.min(76, Math.round(textSize * 1.66f * sizeScale)));
         int buttonWidthDp = controlButtonWidthDp(p, buttonBaseDp);
         int buttonHeightDp = controlButtonHeightDp(buttonBaseDp);
@@ -40,8 +41,11 @@ final class MediaControlsLayoutHelper {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(buttonWidthPx, buttonHeightPx);
             lp.setMargins(Ui.dp(c, sideMargin), 0, Ui.dp(c, sideMargin), 0);
             b.setLayoutParams(lp);
+            b.requestLayout();
         }
         applyControlButtonVisuals(c, p, controlsRow, buttonWidthDp, buttonHeightDp, p.controlsBorderColor());
+        controlsRow.requestLayout();
+        controlsRow.invalidate();
     }
 
     private static int controlButtonHeightDp(int buttonBaseDp) {
@@ -67,69 +71,61 @@ final class MediaControlsLayoutHelper {
         int shadowColor = 0;
         if (design == 1) {
             fill = 0x14070A10;
-            stroke = 0x33000000;
+            stroke = withAlpha(accent, 0x66);
             width = 0;
             radius = Math.max(Ui.dp(c, 10), Math.min(buttonWidthDp, buttonHeightDp) / 3);
             text = 0xFFE2E8F0;
         } else if (design == 2) {
-            fill = 0x33E7F6FF;
-            stroke = 0xAAE7F6FF;
-            width = 2;
-            radius = Math.max(Ui.dp(c, 16), Math.min(buttonWidthDp, buttonHeightDp) / 2);
-            text = 0xFFFFFFFF;
-            shadow = 8f;
-            shadowColor = 0x66E7F6FF;
+            fill = 0x22324962;
+            stroke = withAlpha(accent, 0xBB);
+            width = Math.max(1, width);
+            radius = Math.max(Ui.dp(c, 18), Math.min(buttonWidthDp, buttonHeightDp) / 2);
+            text = 0xFFF7FBFF;
+            shadow = 6f;
+            shadowColor = withAlpha(accent, 0x55);
         } else if (design == 3) {
             fill = 0x2600D5FF;
-            stroke = 0xFF00D5FF;
+            stroke = accent;
             width = 2;
             radius = Math.max(Ui.dp(c, 14), Math.min(buttonWidthDp, buttonHeightDp) / 2);
             shadow = 7f;
-            shadowColor = 0x7700D5FF;
+            shadowColor = withAlpha(accent, 0x77);
         } else if (design == 4) {
             fill = 0x33E8EEF8;
-            stroke = 0x88D8E5F7;
+            stroke = withAlpha(accent, 0xAA);
             width = 1;
             radius = Math.max(Ui.dp(c, 18), Math.min(buttonWidthDp, buttonHeightDp) / 2);
             text = 0xFFF8FBFF;
         } else if (design == 5) {
             fill = 0xFF040607;
-            stroke = 0xFFF8FAFC;
+            stroke = accent;
             width = 2;
             radius = Math.max(Ui.dp(c, 12), Math.min(buttonWidthDp, buttonHeightDp) / 3);
             shadow = 6f;
             shadowColor = 0xCC000000;
         } else if (design == 6) {
             fill = 0x335E7EC0;
-            stroke = 0xFF95B8FF;
+            stroke = accent;
             width = 2;
             radius = Math.min(buttonWidthDp, buttonHeightDp) / 2;
             shadow = 7f;
-            shadowColor = 0x6695B8FF;
+            shadowColor = withAlpha(accent, 0x66);
         } else if (design == 7) {
             fill = 0x33D9C27A;
-            stroke = 0xFFD9C27A;
+            stroke = accent;
             width = 2;
             radius = Math.max(Ui.dp(c, 14), Math.min(buttonWidthDp, buttonHeightDp) / 2);
             text = 0xFFFFF6DD;
             shadow = 7f;
-            shadowColor = 0x77D9C27A;
-        } else if (design == 8) {
-            fill = 0x33FF6B6B;
-            stroke = 0xFFFF6B6B;
-            width = 2;
-            radius = Math.max(Ui.dp(c, 10), Math.min(buttonWidthDp, buttonHeightDp) / 3);
-            text = 0xFFFFF2F2;
-            shadow = 7f;
-            shadowColor = 0x66FF6B6B;
+            shadowColor = withAlpha(accent, 0x77);
         } else if (design == 9) {
             fill = 0x338BE9FD;
-            stroke = 0xFF8BE9FD;
+            stroke = accent;
             width = 2;
             radius = Math.min(buttonWidthDp, buttonHeightDp) / 2;
             text = 0xFFF4FBFF;
             shadow = 8f;
-            shadowColor = 0x668BE9FD;
+            shadowColor = withAlpha(accent, 0x66);
         }
         int shape = p.controlsShape();
         if (shape == Prefs.CONTROLS_SHAPE_RECT) {
@@ -150,5 +146,9 @@ final class MediaControlsLayoutHelper {
             b.setBackground(Ui.stroke(fill, width, stroke, radius, c));
             b.setShadowLayer(shadow, 0f, 0f, shadowColor);
         }
+    }
+
+    private static int withAlpha(int color, int alpha) {
+        return Color.argb(Math.max(0, Math.min(255, alpha)), Color.red(color), Color.green(color), Color.blue(color));
     }
 }

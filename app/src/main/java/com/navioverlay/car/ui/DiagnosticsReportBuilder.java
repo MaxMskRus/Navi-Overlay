@@ -93,6 +93,8 @@ final class DiagnosticsReportBuilder {
         sb.append("recentTransientUi=").append(recentTransientUi).append("\n");
         sb.append("reverseCameraSignalAgeSec=").append(reverseCameraSignalAgeSec).append("\n");
         sb.append("volumeUiSignalAgeSec=").append(volumeUiSignalAgeSec).append("\n");
+        sb.append("compatibilityModeStored=").append(prefs.compatibilityMode()).append("\n");
+        sb.append("compatibilityModeEffective=").append(prefs.effectiveCompatibilityMode()).append("\n");
         sb.append("persistedLastTrigger=").append(prefs.lastTriggerPackage()).append("\n");
         sb.append("persistedLastTriggerAgeSec=").append(AppRuntimeStatusHelper.ageSecondsFromTimestamp(prefs.lastTriggerAt())).append("\n");
         sb.append("accessibilityPackage=").append(accessibilityPackage).append("\n");
@@ -105,6 +107,7 @@ final class DiagnosticsReportBuilder {
             sb.append("appStateTransientOverlay=").append(appState.transientOverlay).append("\n");
             sb.append("reverseCameraActive=").append(appState.reverseCameraActive).append(" (признак активного заднего хода)\n");
             sb.append("volumeUiActive=").append(appState.volumeUiActive).append(" (признак активного окна громкости)\n");
+            sb.append("radarUiActive=").append(appState.radarUiActive).append(" (признак активного окна антирадара)\n");
             sb.append("foregroundPackage=").append(appState.foregroundPackage).append("\n");
             sb.append("navReason=").append(appState.reason).append("\n");
             sb.append("engineDecision=").append(com.navioverlay.car.engine.StateEngine.lastDecisionReason()).append("\n");
@@ -132,19 +135,25 @@ final class DiagnosticsReportBuilder {
             sb.append("featureSwipeTracks=").append(prefs.featureSwipeTracks()).append(" (свайп по окну переключает треки)\n");
             sb.append("featureSnap=").append(prefs.featureSnap()).append(" (магнит окна)\n");
             sb.append("featureVolumeDim=").append(prefs.featureVolumeDim()).append(" (приглушение окна при громкости)\n");
+            sb.append("featureRadarDim=").append(prefs.featureRadarDim()).append(" (приглушение окна при антирадаре)\n");
             sb.append("featureFloating=").append(prefs.featureFloating()).append(" (показывать без навигатора)\n");
             sb.append("featureSoftRecoverySystemWindows=").append(prefs.featureSoftRecoverySystemWindows()).append(" (мягкое восстановление после системных окон)\n");
             sb.append("featureSeekBar=").append(prefs.featureSeekBar()).append(" (полоса перемотки)\n");
+            sb.append("textOutlineEnabled=").append(prefs.textOutlineEnabled()).append(" (контур текста)\n");
+            sb.append("textOutlineWidth=").append(prefs.textOutlineWidth()).append(" (толщина контура)\n");
             sb.append("textAlign=").append(prefs.textAlign()).append(" (0 = слева, 1 = по центру)\n");
             sb.append("conflictApps=").append(new ArrayList<>(prefs.conflictApps())).append("\n");
+            sb.append("persistOverlayApps=").append(new ArrayList<>(prefs.persistOverlayApps())).append("\n");
             sb.append("controlsSize=").append(prefs.controlsSize()).append(" (0 = маленькие, 1 = средние, 2 = большие)\n");
             sb.append("controlsShape=").append(prefs.controlsShape()).append(" (0 = круглые, 1 = прямоугольные, 2 = квадратные, 3 = без рамок)\n");
             sb.append("controlsSpacing=").append(prefs.controlsSpacing()).append(" (0 = компактно, 1 = обычно, 2 = широко)\n");
             sb.append("pauseBehavior=").append(prefs.pauseBehavior()).append(" (0 = оставлять окно, 1 = скрывать, 2 = ненадолго оставить и скрыть)\n");
+            sb.append("reverseBehavior=").append(prefs.reverseBehavior()).append(" (0 = стандартная логика, 1 = до возврата навигатора, 2 = скрывать 30 секунд, 3 = до навигатора или нового трека, 4 = до обычного экрана, 5 = делать окно невидимым)\n");
             sb.append("designPreset=").append(prefs.designPreset()).append(" (выбранный пресет оформления)\n");
             sb.append("textFont=").append(OverlayFonts.nameAt(prefs.textFont())).append("\n");
             sb.append("borderColor=#").append(Integer.toHexString(prefs.borderColor())).append("\n");
             sb.append("borderWidth=").append(prefs.borderWidth()).append("\n");
+            sb.append("textOutlineColor=#").append(Integer.toHexString(prefs.textOutlineColor())).append("\n");
             sb.append("controlsBorderColor=#").append(Integer.toHexString(prefs.controlsBorderColor())).append("\n");
         } else if (musicStateError != null && !musicStateError.isEmpty()) {
             sb.append("musicStateError=").append(musicStateError).append("\n");

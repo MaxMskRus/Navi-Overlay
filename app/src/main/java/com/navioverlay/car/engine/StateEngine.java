@@ -22,6 +22,7 @@ public final class StateEngine {
     private boolean wasTrackPlaying = false;
     private boolean wasReverseCameraActive = false;
     private boolean wasVolumeUiActive = false;
+    private boolean wasRadarUiActive = false;
     private long pausedVisibleUntilAt = 0L;
     private long lastDebugAt = 0L;
     private static final long PAUSED_HOLD_MS = 2500L;
@@ -37,25 +38,70 @@ public final class StateEngine {
             TrackOverlayManager.hideNow();
             return 2500;
         }
+        boolean reverseBlocked = appState != null && appState.reverseCameraActive;
+        if (reverseBlocked) {
+            setDecisionReason("hide_reverse_camera");
+            wasNavigatorVisible = false;
+            wasReverseCameraActive = true;
+            lastShownKey = "";
+            lastShownPackage = "";
+            lastShownTitle = "";
+            lastShownArtist = "";
+            TrackOverlayManager.hideForReverse(app);
+            debug(System.currentTimeMillis(), "reverse blocked before show");
+            return 1000;
+        }
         if (appState == null) {
             setDecisionReason("app_state_null");
             return 2500;
         }
-        if (appState.reverseCameraActive) {
-            setDecisionReason("hide_reverse_camera");
-            wasNavigatorVisible = false;
-            wasReverseCameraActive = true;
-            TrackOverlayManager.hide();
-            debug(System.currentTimeMillis(), "reverse camera active fg=" + appState.foregroundPackage);
-            return 450;
-        }
+        boolean miuiRestoreAfterNav = prefs.isMiuiCompatibilityMode()
+                && !wasNavigatorVisible
+                && appState.navigatorVisible
+                && com.navioverlay.car.services.ForegroundState.isTransientPackage(appState.foregroundPackage);
         if (appState.volumeUiActive) {
-            setDecisionReason("hide_volume_ui");
+            if (miuiRestoreAfterNav) {
+                debug(System.currentTimeMillis(), "skip volume hold on miui restore fg=" + appState.foregroundPackage);
+            } else {
+            boolean topwayVolumeContext = prefs.isTopwayCompatibilityMode()
+                    && com.navioverlay.car.services.ForegroundState.isTopwayVolumeContext();
+            boolean persistentDisplay = prefs.displayWhilePlaying();
+            boolean activeTimedSession = TrackOverlayManager.shouldSessionBeVisibleNow();
+            boolean presentedOverlay = TrackOverlayManager.isSessionCurrentlyPresentedNow();
+            boolean shouldHoldVolume = topwayVolumeContext || persistentDisplay || activeTimedSession || presentedOverlay;
+            setDecisionReason(shouldHoldVolume ? "hold_volume_ui" : "hide_volume_ui");
             wasNavigatorVisible = true;
             wasVolumeUiActive = true;
-            TrackOverlayManager.hide();
-            debug(System.currentTimeMillis(), "volume ui active fg=" + appState.foregroundPackage);
-            return 350;
+            if (prefs.featureVolumeDim()) {
+                TrackOverlayManager.dimTemporarily(app);
+            }
+            if (!shouldHoldVolume) {
+                TrackOverlayManager.hide();
+                debug(System.currentTimeMillis(), "standard volume ui hide fg=" + appState.foregroundPackage);
+                return 350;
+            }
+            debug(System.currentTimeMillis(), (topwayVolumeContext ? "topway" : "persistent") + " volume hold fg=" + appState.foregroundPackage);
+            return 900;
+            }
+        }
+        if (appState.radarUiActive) {
+            boolean persistentDisplay = prefs.displayWhilePlaying();
+            boolean activeTimedSession = TrackOverlayManager.shouldSessionBeVisibleNow();
+            boolean presentedOverlay = TrackOverlayManager.isSessionCurrentlyPresentedNow();
+            boolean shouldHoldRadar = persistentDisplay || activeTimedSession || presentedOverlay;
+            setDecisionReason(shouldHoldRadar ? "hold_radar_ui" : "hide_radar_ui");
+            wasNavigatorVisible = true;
+            wasRadarUiActive = true;
+            if (prefs.featureRadarDim()) {
+                TrackOverlayManager.dimTemporarily(app);
+            }
+            if (!shouldHoldRadar) {
+                TrackOverlayManager.hide();
+                debug(System.currentTimeMillis(), "radar ui hide fg=" + appState.foregroundPackage);
+                return 350;
+            }
+            debug(System.currentTimeMillis(), "radar hold fg=" + appState.foregroundPackage);
+            return 900;
         }
 
         boolean floating = prefs.featureFloating();
@@ -95,9 +141,15 @@ public final class StateEngine {
                         || TrackSnapshot.SOURCE_LAST_GOOD.equals(track.sourceType));
                 break;
         }
+        boolean enteredNavigator = !wasNavigatorVisible;
         boolean softRecoveryMode = prefs.featureSoftRecoverySystemWindows();
         boolean conflictOverlay = prefs.isConflictApp(appState.foregroundPackage);
         boolean recentTransientUi = softRecoveryMode && com.navioverlay.car.services.ForegroundState.hasRecentTransientUi();
+        boolean persistRadarContext = prefs.isPersistOverlayApp(appState.foregroundPackage)
+                && com.navioverlay.car.services.ForegroundState.isRadarAppPackage(appState.foregroundPackage);
+        if (persistRadarContext && prefs.featureRadarDim()) {
+            TrackOverlayManager.dimTemporarily(app);
+        }
 
         if (!nav) {
             if (recentTransientUi) {
@@ -111,6 +163,7 @@ public final class StateEngine {
             wasNavigatorVisible = false;
             wasPlayerActive = false;
             wasTrackPlaying = false;
+            wasRadarUiActive = false;
             pausedVisibleUntilAt = 0L;
             TrackOverlayManager.hideNow();
             debug(now, "sleep: nav=false fg=" + appState.foregroundPackage);
@@ -137,9 +190,33 @@ public final class StateEngine {
             wasNavigatorVisible = true;
             wasPlayerActive = false;
             wasTrackPlaying = false;
+            wasRadarUiActive = false;
             TrackOverlayManager.hideNow();
             debug(now, "nav=true music=false fg=" + appState.foregroundPackage);
             return 1500;
+        }
+
+        if (prefs.isMiuiCompatibilityMode()
+                && enteredNavigator
+                && appState.transientOverlay
+                && hasTrack
+                && activePlayer) {
+            setDecisionReason("show_overlay_miui_restore");
+            Logx.d("ENGINE miui restore overlay fg=" + appState.foregroundPackage);
+            TrackOverlayManager.markRestoreRequired();
+            TrackOverlayManager.showTrack(app, track);
+            lastShownKey = track.key();
+            lastShownPackage = safe(track.sourcePackage);
+            lastShownTitle = safe(track.title);
+            lastShownArtist = safe(track.artist);
+            lastShownAt = now;
+            wasNavigatorVisible = true;
+            wasPlayerActive = true;
+            wasTrackPlaying = playingNow;
+            wasReverseCameraActive = false;
+            wasVolumeUiActive = false;
+            wasRadarUiActive = false;
+            return 700;
         }
 
         if (appState.transientOverlay) {
@@ -159,10 +236,20 @@ public final class StateEngine {
             return 450;
         }
 
-        boolean enteredNavigator = !wasNavigatorVisible;
         boolean enteredPlayerActive = !wasPlayerActive;
         boolean restoreAfterReverse = wasReverseCameraActive && hasTrack && activePlayer;
-        boolean restoreAfterVolume = wasVolumeUiActive && hasTrack && activePlayer;
+        boolean restoreAfterVolume = wasVolumeUiActive
+                && hasTrack
+                && activePlayer
+                && (prefs.displayWhilePlaying()
+                || TrackOverlayManager.shouldSessionBeVisibleNow()
+                || TrackOverlayManager.isSessionCurrentlyPresentedNow());
+        boolean restoreAfterRadar = wasRadarUiActive
+                && hasTrack
+                && activePlayer
+                && (prefs.displayWhilePlaying()
+                || TrackOverlayManager.shouldSessionBeVisibleNow()
+                || TrackOverlayManager.isSessionCurrentlyPresentedNow());
         boolean sameTrack = sameLogicalTrack(track, lastShownPackage, lastShownTitle, lastShownArtist);
         boolean changed = !sameTrack;
         boolean sameTrackSuppressed = sameTrack && (now - lastShownAt) < SAME_TRACK_SUPPRESS_MS;
@@ -170,8 +257,8 @@ public final class StateEngine {
         boolean restoreAfterNav = enteredNavigator && prefs.featureHideWithNavigation();
         boolean restoreWhilePlaying = enteredNavigator && prefs.displayWhilePlaying() && hasTrack;
         boolean shownThisTick = false;
-        if ((restoreAfterReverse || restoreAfterVolume || restoreWhilePlaying || enteredPlayerActive || !sameTrackSuppressed)
-                && (changed || restoreAfterReverse || restoreAfterVolume || restoreAfterNav || restoreWhilePlaying || enteredPlayerActive || (enteredNavigator && coolDownPassed))) {
+        if ((restoreAfterReverse || restoreAfterVolume || restoreAfterRadar || restoreAfterNav || restoreWhilePlaying || enteredPlayerActive || !sameTrackSuppressed)
+                && (changed || restoreAfterReverse || restoreAfterVolume || restoreAfterRadar || restoreAfterNav || restoreWhilePlaying || enteredPlayerActive || (enteredNavigator && coolDownPassed))) {
             setDecisionReason("show_overlay");
             Logx.d("ENGINE show overlay fg=" + appState.foregroundPackage + " reason=" + (floating ? "floating" : appState.reason));
             if (enteredNavigator) {
@@ -198,6 +285,7 @@ public final class StateEngine {
         wasTrackPlaying = playingNow;
         wasReverseCameraActive = false;
         wasVolumeUiActive = false;
+        wasRadarUiActive = false;
         return appState.transientOverlay ? 900 : 700;
     }
 

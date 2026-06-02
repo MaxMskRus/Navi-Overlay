@@ -8,17 +8,17 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.text.Editable;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -27,21 +27,13 @@ import android.view.View;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.CheckBox;
-import android.widget.EditText;
-import android.widget.GridLayout;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.Space;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.navioverlay.car.core.AppInfo;
-import com.navioverlay.car.core.Constants;
-import com.navioverlay.car.core.OverlayFonts;
 import com.navioverlay.car.core.Prefs;
 import com.navioverlay.car.core.Ui;
 import com.navioverlay.car.engine.AppStateDetector;
@@ -53,8 +45,6 @@ import com.navioverlay.car.services.ForegroundState;
 import com.navioverlay.car.services.MonitorService;
 import com.navioverlay.car.services.NavigatorAccessibilityService;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
@@ -76,8 +66,6 @@ public class MainActivity extends Activity {
     private LinearLayout root;
     private TextView statusView;
     private Switch enableSwitch;
-    private Switch onlyTriggerSwitch;
-    private Switch englishUiSwitch;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -94,10 +82,17 @@ public class MainActivity extends Activity {
         refreshStatus();
     }
 
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (root != null) root.requestLayout();
+        refreshStatus();
+    }
+
     private void buildUi() {
         ScrollView scroll = new ScrollView(this);
+        UiStyleHelper.styleScrollView(scroll);
         scroll.setFillViewport(false);
-        scroll.setBackground(gradient(BG, BG_2, 0));
+        scroll.setBackground(appBackground());
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -114,7 +109,6 @@ public class MainActivity extends Activity {
         space(root, 18);
 
         addStatusCard();
-        addMainCard();
         addAppsCard();
         addSettingsCard();
         addPermissionsCard();
@@ -128,9 +122,15 @@ public class MainActivity extends Activity {
         statusView.setGravity(Gravity.CENTER);
         statusView.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         statusView.setLineSpacing(Ui.dp(this, 4), 1.0f);
-        statusView.setBackground(Ui.stroke(FIELD, 1, STROKE_SOFT, 18, this));
-        Ui.pad(statusView, 16, 14, 16, 14);
+        statusView.setBackground(UiStyleHelper.insetStatusBg(this, 20));
+        Ui.pad(statusView, 16, 24, 16, 24);
+        statusView.setMinHeight(Ui.dp(this, 132));
         c.addView(statusView, smallGapLp());
+        enableSwitch = switchRow(c, tr("Включить приложение", "Enable app"), prefs.enabled(), on -> {
+            prefs.setEnabled(on);
+            if (on) MonitorService.start(this); else { MonitorService.stop(this); TrackOverlayManager.hideNowForce(); }
+            refreshStatus();
+        });
         Button appStateButton = previewButton(tr("Подробнее", "Details"), v -> showAppStateDialog());
         appStateButton.setTextSize(14);
         appStateButton.setMinHeight(0);
@@ -138,23 +138,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams appStateLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 44));
         appStateLp.setMargins(0, Ui.dp(this, 10), 0, 0);
         c.addView(appStateButton, appStateLp);
-    }
-
-    private void addMainCard() {
-        LinearLayout c = card(tr("Главное", "Main"), tr("Быстрое включение приложения, основной режим показа и язык интерфейса.", "Quick app enable, core display mode and interface language."));
-        enableSwitch = switchRow(c, tr("Включить приложение", "Enable app"), prefs.enabled(), on -> {
-            prefs.setEnabled(on);
-            if (on) MonitorService.start(this); else { MonitorService.stop(this); TrackOverlayManager.hideNowForce(); }
-            refreshStatus();
-        });
-        onlyTriggerSwitch = switchRow(c, tr("Показывать только поверх выбранных приложений", "Show only over selected apps"), prefs.showOnlyWithTrigger(), on -> {
-            prefs.setShowOnlyWithTrigger(on);
-            TrackOverlayManager.hideNowForce();
-        });
-        englishUiSwitch = switchRow(c, "English UI", prefs.englishUi(), on -> {
-            prefs.setEnglishUi(on);
-            recreate();
-        });
     }
 
     private void addAppsCard() {
@@ -165,14 +148,19 @@ public class MainActivity extends Activity {
                 tr("Приложения с приоритетным окном", "Priority overlay apps"),
                 tr("Антирадар и другие приложения, чьи собственные окна должны временно иметь приоритет", "Radar and similar apps whose own windows should temporarily take priority"),
                 v -> AppSelectionDialogHelper.show(this, prefs, AppSelectionDialogHelper.MODE_CONFLICTS)), smallGapLp());
+        c.addView(menuButton(
+                tr("Приложения, при которых окно не скрывается", "Apps that do not hide the overlay"),
+                tr("Если у этих приложений появляется своё окно, overlay удерживается и не скрывается", "If these apps show their own window, the overlay is kept visible instead of hiding"),
+                v -> AppSelectionDialogHelper.show(this, prefs, AppSelectionDialogHelper.MODE_PERSIST_OVERLAY)), smallGapLp());
     }
 
     private void addSettingsCard() {
         LinearLayout c = card(tr("Настройки", "Settings"), tr("Все настройки окна, текста, цветов и дополнительных функций собраны в одном месте.", "All window, text, color and extra feature settings are collected in one place."));
-        c.addView(menuButton(tr("Настройки текста", "Text settings"), tr("Размер текста, шрифт и жирный шрифт", "Text size, font and bold text"), v -> showTextSettingsDialog()), smallGapLp());
-        c.addView(menuButton(tr("Настройки окна", "Window settings"), tr("Прозрачность, форма, отступы, время и положение", "Transparency, shape, offsets, time and position"), v -> showWindowSettingsDialog()), smallGapLp());
-        c.addView(menuButton(tr("Настройки цвета", "Color settings"), tr("Цвет окна, рамки, кнопок и текста", "Window, border, control and text colors"), v -> showColorSettingsDialog()), smallGapLp());
-        c.addView(menuButton(tr("Дополнительные функции", "Extra features"), tr("Управление музыкой, обложка, fixed mode и прочее", "Music controls, album art, fixed mode and more"), v -> showAdditionalFeaturesDialog()), smallGapLp());
+        c.addView(menuButton(tr("Настройки текста", "Text settings"), tr("Размер текста, шрифт и жирный шрифт", "Text size, font and bold text"), v -> MainSettingsDialogsHelper.showTextSettingsDialog(this)), smallGapLp());
+        c.addView(menuButton(tr("Настройки окна", "Window settings"), tr("Прозрачность, форма, отступы, время и положение", "Transparency, shape, offsets, time and position"), v -> MainSettingsDialogsHelper.showWindowSettingsDialog(this)), smallGapLp());
+        c.addView(menuButton(tr("Настройки цвета", "Color settings"), tr("Цвет окна, рамки, кнопок и текста", "Window, border, control and text colors"), v -> MainSettingsDialogsHelper.showColorSettingsDialog(this)), smallGapLp());
+        c.addView(menuButton(tr("Дополнительные функции", "Extra features"), tr("Управление музыкой, обложка, fixed mode и прочее", "Music controls, album art, fixed mode and more"), v -> MainSettingsDialogsHelper.showAdditionalFeaturesDialog(this)), smallGapLp());
+        c.addView(menuButton(tr("Режим совместимости", "Compatibility mode"), tr("Авто, стандартный Android, Topway или Xiaomi / MIUI", "Auto, standard Android, Topway or Xiaomi / MIUI"), v -> SettingsChoiceDialogsHelper.showCompatibilityModeDialog(this)), smallGapLp());
     }
 
     private void addPermissionsCard() {
@@ -191,6 +179,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, ForegroundDetector.debugCurrent(this), Toast.LENGTH_LONG).show();
         }), smallGapLp());
         c.addView(menuButton(tr("Проверить и восстановить", "Check and recover"), tr("Откроет нужные настройки только если правда есть проблема", "Opens the needed settings only if there is a real problem"), v -> checkAndRecover()), smallGapLp());
+        c.addView(menuButton(tr("Запись системных окон", "System window recording"), tr("Запуск, остановка и сохранение лога системных окон в Загрузки", "Start, stop and save a system window log to Downloads"), v -> InfoDialogsHelper.showSystemWindowRecorderDialog(this, prefs)), smallGapLp());
         c.addView(menuButton(tr("Скопировать отчёт", "Copy report"), tr("Собрать статусы разрешений, навигатора и музыки", "Collect permission, navigator and music status"), v -> copyDiagnosticsReport()), smallGapLp());
         c.addView(menuButton(tr("История последних треков", "Recent track history"), tr("Открыть список последних 30 треков и быстро копировать названия", "Open the latest 30 tracks and quickly copy song names"), v -> InfoDialogsHelper.showRecentTrackHistoryDialog(this, prefs)), smallGapLp());
         c.addView(menuButton(tr("Описание функций", "Feature descriptions"), tr("Коротко о том, что делает каждая функция приложения", "Short guide explaining what each app function does"), v -> InfoDialogsHelper.showInstructionsDialog(this, prefs)), smallGapLp());
@@ -219,7 +208,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(Ui.stroke(CARD_2, 1, STROKE_SOFT, 18, this));
+        row.setBackground(glassRowBg());
         Ui.pad(row, 14, 12, 12, 12);
 
         TextView name = tv(label, 16, TEXT, Typeface.BOLD, Gravity.START);
@@ -233,324 +222,13 @@ public class MainActivity extends Activity {
         return sw;
     }
 
-    private void showTextSettingsDialog() {
-        final Dialog dialog = fullDialog();
-        LinearLayout outer = dialogRoot();
-        dialog.setContentView(outer);
-
-        outer.addView(tv(tr("Настройки текста", "Text settings"), 24, TEXT, Typeface.BOLD, Gravity.CENTER), matchWrap());
-        outer.addView(tv(tr("Настройки текста применяются сразу. Здесь можно изменить размер и стиль текста.", "Text settings apply immediately. Change size and style here."), 14, MUTED, Typeface.NORMAL, Gravity.CENTER), matchWrap());
-        space(outer, 12);
-
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(false);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        Ui.pad(box, 0, 0, 0, 18);
-        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
-        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        addSeek(box, tr("Размер текста", "Text size"), 1, 100, prefs.textSize(), v -> { prefs.setTextSize(v); TrackOverlayManager.refresh(this); });
-        switchRow(box, tr("Жирный шрифт", "Bold text"), prefs.textBold(), on -> { prefs.setTextBold(on); TrackOverlayManager.refresh(this); });
-        switchRow(box, tr("Тень текста", "Text shadow"), prefs.textShadow(), on -> { prefs.setTextShadow(on); TrackOverlayManager.refresh(this); });
-        box.addView(menuButton(tr("Выравнивание текста", "Text alignment"), tr("Выбор: слева или по центру", "Choose: left or center"), v -> showTextAlignmentDialog()), smallGapLp());
-        box.addView(menuButton(tr("Шрифт окна", "Window font"), tr("Выбор шрифта из набора образцов", "Pick a font from preview samples"), v -> showFontDialog()), smallGapLp());
-        box.addView(previewButton(tr("Проверить окно", "Preview window"), v -> TrackOverlayManager.test(this)), btnLp());
-
-        outer.addView(secondaryButton(tr("Готово", "Done"), v -> dialog.dismiss()), btnLp());
-        dialog.show();
-        fitDialog(dialog, true);
-    }
-
-    private void showWindowSettingsDialog() {
-        final Dialog dialog = fullDialog();
-        LinearLayout outer = dialogRoot();
-        dialog.setContentView(outer);
-
-        outer.addView(tv(tr("Настройки окна", "Window settings"), 24, TEXT, Typeface.BOLD, Gravity.CENTER), matchWrap());
-        outer.addView(tv(tr("Настройки окна применяются сразу. Здесь собраны форма, время и положение overlay.", "Window settings apply immediately. Shape, timing and position live here."), 14, MUTED, Typeface.NORMAL, Gravity.CENTER), matchWrap());
-        space(outer, 12);
-
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(false);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        Ui.pad(box, 0, 0, 0, 18);
-        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
-        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        addSeek(box, tr("Прозрачность окна", "Window transparency"), 15, 100, prefs.windowAlpha(), v -> { prefs.setWindowAlpha(v); TrackOverlayManager.refresh(this); });
-        addSeek(box, tr("Скругление углов", "Corner radius"), 0, 40, prefs.corner(), v -> { prefs.setCorner(v); TrackOverlayManager.refresh(this); });
-        addSeek(box, tr("Толщина рамки окна", "Window border thickness"), 0, 12, prefs.borderWidth(), v -> { prefs.setBorderWidth(v); TrackOverlayManager.refresh(this); });
-        addSeek(box, tr("Горизонтальный отступ", "Horizontal offset"), 8, 48, prefs.paddingX(), v -> { prefs.setPaddingX(v); TrackOverlayManager.refresh(this); });
-        addSeek(box, tr("Вертикальный отступ", "Vertical offset"), 6, 100, prefs.paddingY(), v -> { prefs.setPaddingY(v); TrackOverlayManager.refresh(this); });
-        addSeek(box, tr("Время показа, сек.", "Display time, sec."), 1, 10, Math.max(1, prefs.displayMs() / 1000), v -> { prefs.setDisplayMs(v * 1000); TrackOverlayManager.refresh(this); });
-        TextView displayHint = tv(
-                tr("Чтобы окно не скрывалось само, включи функцию «Показывать окно постоянно».", "To keep the window visible, enable “Show window continuously”."),
-                12, MUTED_2, Typeface.NORMAL, Gravity.START);
-        LinearLayout.LayoutParams displayHintLp = matchWrap();
-        displayHintLp.setMargins(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), 0);
-        box.addView(displayHint, displayHintLp);
-        box.addView(menuButton(tr("Положение окна", "Window position"), tr("Выбор одного из стандартных положений окна", "Choose one of the standard window positions"), v -> showPositionDialog()), smallGapLp());
-        box.addView(menuButton(tr("Пресет дизайна", "Design preset"), tr("Готовые стили формы и оформления overlay", "Ready-made overlay shape and style presets"), v -> showDesignPresetDialog()), smallGapLp());
-        box.addView(menuButton(tr("Настройка кнопок управления музыкой", "Music control buttons settings"), tr("Размер, форма и расстояние между кнопками", "Size, shape and spacing of control buttons"), v -> showControlButtonsDialog()), smallGapLp());
-        box.addView(menuButton(tr("Поведение окна при паузе", "Window behavior on pause"), tr("Что делать с окном, если трек поставлен на паузу", "What the window should do when the track is paused"), v -> showPauseBehaviorDialog()), smallGapLp());
-        box.addView(previewButton(tr("Проверить окно", "Preview window"), v -> TrackOverlayManager.test(this)), btnLp());
-
-        outer.addView(secondaryButton(tr("Готово", "Done"), v -> dialog.dismiss()), btnLp());
-        dialog.show();
-        fitDialog(dialog, true);
-    }
-
-    private void showColorSettingsDialog() {
-        final Dialog dialog = fullDialog();
-        LinearLayout outer = dialogRoot();
-        dialog.setContentView(outer);
-
-        outer.addView(tv(tr("Настройки цвета", "Color settings"), 24, TEXT, Typeface.BOLD, Gravity.CENTER), matchWrap());
-        outer.addView(tv(tr("Цветовые настройки применяются сразу. Здесь собраны все цвета overlay.", "Color settings apply immediately. All overlay colors are collected here."), 14, MUTED, Typeface.NORMAL, Gravity.CENTER), matchWrap());
-        space(outer, 12);
-
-        ScrollView sv = new ScrollView(this);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        Ui.pad(box, 0, 0, 0, 18);
-        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
-        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        box.addView(menuButton(tr("Выбор цвета окна", "Window color"), tr("Палитра фона окна", "Background palette"), v -> showColorDialog(0)), smallGapLp());
-        box.addView(menuButton(tr("Цвет рамки окна", "Window border color"), tr("Палитра для контура overlay", "Overlay border palette"), v -> showBorderColorDialog(false)), smallGapLp());
-        box.addView(menuButton(tr("Цвет рамок кнопок", "Control border color"), tr("Палитра для кнопок ⏮ ⏯ ⏭", "Palette for ⏮ ⏯ ⏭ buttons"), v -> showBorderColorDialog(true)), smallGapLp());
-        box.addView(menuButton(tr("Цвет полосы перемотки", "Seek bar color"), tr("Цвет самой линии перемотки трека", "Color of the track seek line"), v -> showColorDialog(3)), smallGapLp());
-        box.addView(menuButton(tr("Цвет ползунка перемотки", "Seek thumb color"), tr("Цвет кружка, за который тянут полосу", "Color of the draggable seek thumb"), v -> showColorDialog(4)), smallGapLp());
-        box.addView(menuButton(tr("Цвет исполнителя", "Artist color"), tr("Отдельный цвет для исполнителя", "Separate color for artist text"), v -> showColorDialog(1)), smallGapLp());
-        box.addView(menuButton(tr("Цвет названия песни", "Track title color"), tr("Отдельный цвет для названия песни", "Separate color for song title"), v -> showColorDialog(2)), smallGapLp());
-        box.addView(previewButton(tr("Проверить окно", "Preview window"), v -> TrackOverlayManager.test(this)), btnLp());
-
-        outer.addView(secondaryButton(tr("Готово", "Done"), v -> dialog.dismiss()), btnLp());
-        dialog.show();
-        fitDialog(dialog, true);
-    }
-
-    private void showAdditionalFeaturesDialog() {
-        final Dialog dialog = fullDialog();
-        LinearLayout outer = dialogRoot();
-        dialog.setContentView(outer);
-
-        outer.addView(tv(tr("Дополнительные функции", "Extra features"), 24, TEXT, Typeface.BOLD, Gravity.CENTER), matchWrap());
-        outer.addView(tv(tr("Включай только то, что реально нужно. Все функции применяются сразу.", "Enable only what you really need. Changes apply immediately."), 14, MUTED, Typeface.NORMAL, Gravity.CENTER), matchWrap());
-        space(outer, 12);
-
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(false);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        Ui.pad(box, 0, 0, 0, 18);
-        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
-        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        switchRow(box, tr("Кнопки управления музыкой в overlay", "Media control buttons in overlay"), prefs.featureControls(), on -> { prefs.setFeatureControls(on); TrackOverlayManager.refresh(this); });
-        switchRow(box, tr("Свайп по overlay: влево/вправо переключает треки", "Swipe on overlay: left/right switches tracks"), prefs.featureSwipeTracks(), on -> prefs.setFeatureSwipeTracks(on));
-        switchRow(box, tr("Snap: магнит к краям и центру после перетаскивания", "Snap: magnet to edges and center after dragging"), prefs.featureSnap(), on -> prefs.setFeatureSnap(on));
-        switchRow(box, tr("При изменении громкости временно приглушать окно", "Temporarily dim the window on volume change"), prefs.featureVolumeDim(), on -> prefs.setFeatureVolumeDim(on));
-        switchRow(box, tr("Floating режим: показывать трек даже без навигатора", "Floating mode: show the track even without navigation"), prefs.featureFloating(), on -> prefs.setFeatureFloating(on));
-        switchRow(box, tr("Показывать обложку в окне", "Show album art in the window"), prefs.featureAlbumArt(), on -> { prefs.setFeatureAlbumArt(on); TrackOverlayManager.refresh(this); });
-        switchRow(box, tr("Сворачивать окно вместе с навигацией", "Hide the window together with navigation"), prefs.featureHideWithNavigation(), on -> prefs.setFeatureHideWithNavigation(on));
-        Switch alwaysOnSwitch = switchRow(box, tr("Показывать окно постоянно", "Show window continuously"), prefs.displayWhilePlaying(), on -> {});
-        LinearLayout seekRow = new LinearLayout(this);
-        seekRow.setOrientation(LinearLayout.HORIZONTAL);
-        seekRow.setGravity(Gravity.CENTER_VERTICAL);
-        seekRow.setBackground(Ui.stroke(CARD_2, 1, STROKE_SOFT, 18, this));
-        Ui.pad(seekRow, 14, 12, 12, 12);
-        TextView seekName = tv(tr("Полоса перемотки трека", "Track seek bar"), 16, TEXT, Typeface.BOLD, Gravity.START);
-        seekRow.addView(seekName, new LinearLayout.LayoutParams(0, -2, 1));
-        Switch seekSwitch = new Switch(this);
-        seekSwitch.setChecked(prefs.featureSeekBar());
-        seekSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            prefs.setFeatureSeekBar(isChecked);
-            TrackOverlayManager.refresh(this);
-        });
-        seekRow.addView(seekSwitch, new LinearLayout.LayoutParams(Ui.dp(this, 56), -2));
-        box.addView(seekRow, smallGapLp());
-        TextView seekHint = tv(tr("Работает только вместе с функцией «Показывать окно постоянно». Полоса появляется под текстом и позволяет тянуть позицию трека пальцем.", "Works only with “Show window continuously”. The bar appears under the text and lets you drag the track position with your finger."), 12, MUTED_2, Typeface.NORMAL, Gravity.START);
-        LinearLayout.LayoutParams seekHintLp = matchWrap();
-        seekHintLp.setMargins(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), 0);
-        box.addView(seekHint, seekHintLp);
-        Runnable syncSeekRow = () -> {
-            boolean enabled = alwaysOnSwitch.isChecked();
-            seekRow.setAlpha(enabled ? 1f : 0.5f);
-            seekHint.setAlpha(enabled ? 1f : 0.65f);
-            seekSwitch.setEnabled(enabled);
-            if (!enabled && seekSwitch.isChecked()) seekSwitch.setChecked(false);
-        };
-        alwaysOnSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            prefs.setDisplayWhilePlaying(isChecked);
-            if (!isChecked && prefs.featureSeekBar()) prefs.setFeatureSeekBar(false);
-            syncSeekRow.run();
-            TrackOverlayManager.refresh(this);
-        });
-        syncSeekRow.run();
-        switchRow(box, tr("Фиксированный размер окна", "Fixed window size"), prefs.featureFixedWindow(), on -> {
-            prefs.setFeatureFixedWindow(on);
-            TrackOverlayManager.refresh(this);
-        });
-        TextView fixedHint = tv(tr("Ширину окна можно зафиксировать и потом менять двумя пальцами, как при увеличении или уменьшении изображения.", "You can lock the window width and then resize it with two fingers, like zooming an image."), 12, MUTED_2, Typeface.NORMAL, Gravity.START);
-        LinearLayout.LayoutParams fixedHintLp = matchWrap();
-        fixedHintLp.setMargins(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), 0);
-        box.addView(fixedHint, fixedHintLp);
-        switchRow(box, tr("Мягкое восстановление после системных окон", "Soft recovery after system windows"), prefs.featureSoftRecoverySystemWindows(), on -> prefs.setFeatureSoftRecoverySystemWindows(on));
-        TextView recoveryHint = tv(
-                tr("Для проблемных магнитол. После громкости или чужих системных окон приложение не пытается сразу вернуть overlay, а ждёт короткую паузу и восстанавливает его мягко.",
-                        "For problematic head units. After volume or other system windows, the app waits for a short quiet period and restores the overlay softly instead of forcing it immediately."),
-                12, MUTED_2, Typeface.NORMAL, Gravity.START);
-        LinearLayout.LayoutParams recoveryHintLp = matchWrap();
-        recoveryHintLp.setMargins(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), 0);
-        box.addView(recoveryHint, recoveryHintLp);
-        box.addView(previewButton(tr("Проверить окно", "Preview window"), v -> TrackOverlayManager.test(this)), btnLp());
-
-        outer.addView(secondaryButton(tr("Готово", "Done"), v -> dialog.dismiss()), btnLp());
-        dialog.show();
-        fitDialog(dialog, true);
-    }
-    private interface IntCb { void set(int v); }
-    private void addSeek(LinearLayout box, String label, int min, int max, int value, IntCb cb) {
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setBackground(Ui.stroke(CARD_2, 1, 0x223A4658, 16, this));
-        Ui.pad(wrap, 14, 10, 14, 10);
-        TextView t = tv(label + ": " + value, 15, TEXT, Typeface.BOLD, Gravity.START);
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(max - min);
-        sb.setProgress(value - min);
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { int v = min + progress; t.setText(label + ": " + v); cb.set(v); }
-            public void onStartTrackingTouch(SeekBar seekBar) {}
-            public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
-        wrap.addView(t, matchWrap());
-        wrap.addView(sb, matchWrap());
-        box.addView(wrap, smallGapLp());
-    }
-
-    private void showColorDialog(int target) {
-        final Dialog dialog = fullDialog();
-        LinearLayout outer = dialogRoot();
-        dialog.setContentView(outer);
-        outer.addView(tv(colorTargetTitle(target), 24, TEXT, Typeface.BOLD, Gravity.CENTER), matchWrap());
-        outer.addView(tv(tr("Нажми на цвет — тестовое окно обновится сразу.", "Tap a color — the test window updates immediately."), 14, MUTED, Typeface.NORMAL, Gravity.CENTER), matchWrap());
-        space(outer, 12);
-
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(false);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        Ui.pad(box, 0, 0, 0, 18);
-        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
-        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        box.addView(sectionHeader(tr("Текущий цвет", "Current color")), matchWrap());
-        View currentSwatch = new View(this);
-        currentSwatch.setBackground(Ui.stroke(currentColorForTarget(target), 1, 0x88FFFFFF, 8, this));
-        LinearLayout.LayoutParams currentLp = new LinearLayout.LayoutParams(Ui.dp(this, 120), Ui.dp(this, 22));
-        currentLp.gravity = Gravity.CENTER_HORIZONTAL;
-        currentLp.bottomMargin = Ui.dp(this, 10);
-        box.addView(currentSwatch, currentLp);
-
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(4);
-        int[] colors = target == 0 ? windowPalette() : textPalette();
-        ArrayList<LinearLayout> cells = new ArrayList<>();
-        ArrayList<Integer> values = new ArrayList<>();
-        for (int col : colors) {
-            LinearLayout cell = new LinearLayout(this);
-            cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setGravity(Gravity.CENTER);
-            cell.setBackground(Ui.stroke(CARD_2, 2, col == currentColorForTarget(target) ? prefs.accentColor() : STROKE_SOFT, 18, this));
-            Ui.pad(cell, 6, 6, 6, 6);
-            TextView swatch = new TextView(this);
-            swatch.setText(" ");
-            swatch.setBackground(Ui.stroke(col, 2, 0x88FFFFFF, 16, this));
-            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 54));
-            cell.addView(swatch, swLp);
-            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-            lp.width = 0;
-            lp.height = -2;
-            lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
-            lp.setMargins(Ui.dp(this, 5), Ui.dp(this, 6), Ui.dp(this, 5), Ui.dp(this, 6));
-            grid.addView(cell, lp);
-            cells.add(cell);
-            values.add(col);
-            cell.setOnClickListener(v -> {
-                if (target == 0) prefs.setBgColor(col);
-                else if (target == 1) prefs.setArtistColor(col);
-                else if (target == 2) prefs.setTitleColor(col);
-                else if (target == 3) prefs.setSeekBarColor(col);
-                else prefs.setSeekThumbColor(col);
-                currentSwatch.setBackground(Ui.stroke(col, 1, 0x88FFFFFF, 8, this));
-                int selectedColor = currentColorForTarget(target);
-                for (int i = 0; i < cells.size(); i++) {
-                    boolean selected = values.get(i) == selectedColor;
-                    cells.get(i).setBackground(Ui.stroke(CARD_2, 2, selected ? prefs.accentColor() : STROKE_SOFT, 18, this));
-                }
-                TrackOverlayManager.test(this);
-            });
-        }
-        box.addView(grid, matchWrap());
-        outer.addView(primaryButton(tr("Готово", "Done"), v -> dialog.dismiss()), btnLp());
-        dialog.show();
-        fitDialog(dialog, true);
-    }
-
-    private String colorTargetTitle(int target) {
-        if (target == 1) return tr("Цвет исполнителя", "Artist color");
-        if (target == 2) return tr("Цвет названия песни", "Track title color");
-        if (target == 3) return tr("Цвет полосы перемотки", "Seek bar color");
-        if (target == 4) return tr("Цвет ползунка перемотки", "Seek thumb color");
-        return tr("Выбор цвета окна", "Window color");
-    }
-
-    private int currentColorForTarget(int target) {
-        if (target == 1) return prefs.artistColor();
-        if (target == 2) return prefs.titleColor();
-        if (target == 3) return prefs.seekBarColor();
-        if (target == 4) return prefs.seekThumbColor();
-        return prefs.bgColor();
-    }
-
-    private int[] textPalette() {
-        return new int[]{0xFFFFFFFF, 0xFFE5E7EB, 0xFFCBD5E1, 0xFF94A3B8,
-                0xFF00D5FF, 0xFF38BDF8, 0xFF60A5FA, 0xFF818CF8,
-                0xFF22C55E, 0xFF84CC16, 0xFFFFD166, 0xFFFFA94D,
-                0xFFFF6B6B, 0xFFFF4D9D, 0xFFC084FC, 0xFF2DD4BF,
-                0xFFF8FAFC, 0xFFBAE6FD, 0xFF7DD3FC, 0xFF2563EB,
-                0xFFA3E635, 0xFFFBBF24, 0xFFFF8A65, 0xFFE9D5FF};
-    }
-
-    private int[] windowPalette() {
-        return new int[]{0xFF020617, 0xFF0B1220, 0xFF111827, 0xFF1F2937,
-                0xFF0F172A, 0xFF172554, 0xFF082F49, 0xFF042F2E,
-                0xFF052E16, 0xFF3F2A05, 0xFF431407, 0xFF450A0A,
-                0xFF312E81, 0xFF4A044E, 0xFF1E1B4B, 0xFF18181B,
-                0xFF0F1C2E, 0xFF132A3A, 0xFF1B3A2F, 0xFF2A2116,
-                0xFF3B1F2B, 0xFF2D3748, 0xFF3A2F5D, 0xFF243447};
-    }
-
-    private void showBorderColorDialog(boolean controls) { SettingsChoiceDialogsHelper.showBorderColorDialog(this, controls); }
-
-    private void showFontDialog() { SettingsChoiceDialogsHelper.showFontDialog(this); }
-    private void showTextAlignmentDialog() { SettingsChoiceDialogsHelper.showTextAlignmentDialog(this); }
-    private void showControlButtonsDialog() { SettingsChoiceDialogsHelper.showControlButtonsDialog(this); }
-    private void showPauseBehaviorDialog() { SettingsChoiceDialogsHelper.showPauseBehaviorDialog(this); }
-    private void showPositionDialog() { SettingsChoiceDialogsHelper.showPositionDialog(this); }
-    private void showDesignPresetDialog() { SettingsChoiceDialogsHelper.showDesignPresetDialog(this); }
-
     private void copyDiagnosticsReport() {
-        AppStateDetector.Result appState = null;
-        String appStateError = "";
-        try { appState = new AppStateDetector(this).read(); } catch (Throwable t) { appStateError = t.getClass().getSimpleName(); }
         TrackSnapshot track = null;
         String musicStateError = "";
         try { track = new MusicStateDetector(this).read(); } catch (Throwable t) { musicStateError = t.getClass().getSimpleName(); }
+        AppStateDetector.Result appState = null;
+        String appStateError = "";
+        try { appState = new AppStateDetector(this).read(track); } catch (Throwable t) { appStateError = t.getClass().getSimpleName(); }
         String report = DiagnosticsReportBuilder.build(
                 prefs,
                 TrackOverlayManager.canDraw(this),
@@ -610,265 +288,34 @@ public class MainActivity extends Activity {
         // дополнительная опция, не критичная для базовой работы overlay-движка.
         boolean allPerms = overlay && notif && (acc || usage);
 
-        AppStateDetector.Result appState;
-        try { appState = new AppStateDetector(this).read(); } catch (Throwable t) { appState = null; }
         TrackSnapshot track;
         try { track = new MusicStateDetector(this).read(); } catch (Throwable t) { track = TrackSnapshot.empty(); }
+        AppStateDetector.Result appState;
+        try { appState = new AppStateDetector(this).read(track); } catch (Throwable t) { appState = null; }
 
         boolean enabled = prefs.enabled();
         SpannableStringBuilder sb = new SpannableStringBuilder();
         appendStatusLine(sb, tr("Статус: ", "Status: "), enabled ? tr("Включено", "Enabled") : tr("Выключено", "Disabled"), enabled ? GREEN : 0xFFFF4D4D);
         appendStatusLine(sb, tr("Разрешения: ", "Permissions: "), allPerms ? tr("Выданы", "Granted") : tr("Выданы не все", "Not all granted"), allPerms ? GREEN : WARN);
+        appendStatusLine(sb, tr("Совместимость: ", "Compatibility: "), compatibilityModeLabel(), prefs.effectiveCompatibilityMode() == Prefs.COMPATIBILITY_STANDARD ? TEXT : WARN);
         if (enabled && acc && !accConnected) {
             appendStatusLine(sb, tr("Сервис спец. возможностей: ", "Accessibility service: "), tr("Нет связи", "No connection"), 0xFFFF4D4D);
         }
         statusView.setText(sb);
         statusView.setTextColor(TEXT);
         if (enableSwitch != null && enableSwitch.isChecked() != prefs.enabled()) enableSwitch.setChecked(prefs.enabled());
-        if (onlyTriggerSwitch != null && onlyTriggerSwitch.isChecked() != prefs.showOnlyWithTrigger()) onlyTriggerSwitch.setChecked(prefs.showOnlyWithTrigger());
-        if (englishUiSwitch != null && englishUiSwitch.isChecked() != prefs.englishUi()) englishUiSwitch.setChecked(prefs.englishUi());
     }
 
-    private String appLabelOrFallback(String pkg, String emptyText) {
-        if (pkg == null || pkg.isEmpty()) return emptyText;
-        try {
-            android.content.pm.ApplicationInfo info = getPackageManager().getApplicationInfo(pkg, 0);
-            CharSequence label = getPackageManager().getApplicationLabel(info);
-            String text = label == null ? "" : label.toString().trim();
-            return text.isEmpty() ? pkg : text;
-        } catch (Throwable ignored) {
-            return pkg;
-        }
-    }
-
-    private String formatAgeStatus(long ageMs, String emptyText) {
-        if (ageMs == Long.MAX_VALUE || ageMs < 0L) return emptyText;
-        long sec = Math.max(0L, ageMs / 1000L);
-        if (sec < 1L) return tr("Только что", "Just now");
-        if (sec < 60L) return sec + " " + tr("сек назад", "sec ago");
-        long minutes = sec / 60L;
-        if (minutes < 60L) return minutes + " " + minuteWord(minutes) + " " + tr("назад", "ago");
-        long hours = minutes / 60L;
-        long remainMinutes = minutes % 60L;
-        if (remainMinutes <= 0L) return hours + " " + hourWord(hours) + " " + tr("назад", "ago");
-        return hours + " " + hourWord(hours) + " " + remainMinutes + " " + minuteWord(remainMinutes) + " " + tr("назад", "ago");
-    }
-
-    private int ageColor(long ageMs, long freshMs, long warnMs) {
-        if (ageMs == Long.MAX_VALUE || ageMs < 0L) return 0xFFFF4D4D;
-        if (ageMs <= freshMs) return GREEN;
-        if (ageMs <= warnMs) return WARN;
-        return 0xFFFF4D4D;
+    void refreshUiState() {
+        refreshStatus();
     }
 
     private void showAppStateDialog() {
-        final Dialog dialog = fullDialog();
-        LinearLayout outer = dialogRoot();
-        dialog.setContentView(outer);
-
-        outer.addView(tv(tr("Состояние приложения", "Application status"), 24, TEXT, Typeface.BOLD, Gravity.CENTER), matchWrap());
-        outer.addView(tv(tr("Подробные статусы и текущие настройки приложения.", "Detailed runtime statuses and current app settings."), 14, MUTED, Typeface.NORMAL, Gravity.CENTER), matchWrap());
-        space(outer, 12);
-
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(false);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        Ui.pad(box, 0, 0, 0, 18);
-        sv.addView(box, new ScrollView.LayoutParams(-1, -2));
-        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        AppStateDetector.Result appState;
-        try { appState = new AppStateDetector(this).read(); } catch (Throwable t) { appState = null; }
-        TrackSnapshot track;
-        try { track = new MusicStateDetector(this).read(); } catch (Throwable t) { track = TrackSnapshot.empty(); }
-
-        String usageCurrent = ForegroundDetector.currentByUsage(this);
-        String accessibilityCurrent = ForegroundState.get();
-        boolean musicPlaying = AppRuntimeStatusHelper.isMusicPlayingForStatus(prefs, track);
-        boolean musicRunning = AppRuntimeStatusHelper.isMusicRunningForStatus(this, prefs, track, accessibilityCurrent, usageCurrent);
-        String lastNavPkg = AppRuntimeStatusHelper.lastSeenNavigatorPackage(prefs, appState);
-        String lastPlayerPkg = AppRuntimeStatusHelper.lastSeenPlayerPackage(prefs, track, accessibilityCurrent, usageCurrent);
-
-        box.addView(sectionHeader(tr("Текущие статусы", "Current statuses")), matchWrap());
-        box.addView(infoRow(tr("Окно поверх приложений", "Draw over apps"), TrackOverlayManager.canDraw(this) ? tr("Разрешено", "Allowed") : tr("Не разрешено", "Not allowed"), TrackOverlayManager.canDraw(this) ? GREEN : 0xFFFF4D4D), smallGapLp());
-        box.addView(infoRow(tr("Доступ к уведомлениям", "Notification access"), notificationAccessEnabled(this) ? tr("Включен", "Enabled") : tr("Выключен", "Disabled"), notificationAccessEnabled(this) ? GREEN : 0xFFFF4D4D), smallGapLp());
-        box.addView(infoRow(tr("Уведомления приложения", "App notifications"), hasPostNotificationsPermission() ? tr("Разрешены", "Allowed") : tr("Не разрешены", "Not allowed"), hasPostNotificationsPermission() ? GREEN : WARN), smallGapLp());
-        box.addView(infoRow(tr("Спец. возможности", "Accessibility"), ForegroundDetector.isAccessibilityEnabled(this) ? tr("Включены", "Enabled") : tr("Выключены", "Disabled"), ForegroundDetector.isAccessibilityEnabled(this) ? GREEN : 0xFFFF4D4D), smallGapLp());
-        box.addView(infoRow(tr("История использования", "Usage access"), ForegroundDetector.hasUsageAccess(this) ? tr("Разрешена", "Allowed") : tr("Не разрешена", "Not allowed"), ForegroundDetector.hasUsageAccess(this) ? GREEN : WARN), smallGapLp());
-        box.addView(infoRow(tr("Служба спец. возможностей", "Accessibility service"), NavigatorAccessibilityService.isServiceConnected() ? tr("Подключена", "Connected") : tr("Нет связи", "No connection"), NavigatorAccessibilityService.isServiceConnected() ? GREEN : 0xFFFF4D4D), smallGapLp());
-        box.addView(infoRow(tr("Последний навигатор", "Last navigator"), appLabelOrFallback(lastNavPkg, tr("Нет данных", "No data")), lastNavPkg.isEmpty() ? 0xFFFF4D4D : TEXT), smallGapLp());
-        String persistedTrackPkg = prefs.lastSeenTrackPackage();
-        if (lastPlayerPkg.isEmpty()) lastPlayerPkg = persistedTrackPkg;
-        box.addView(infoRow(tr("Последний плеер", "Last player"), appLabelOrFallback(lastPlayerPkg, tr("Нет данных", "No data")), lastPlayerPkg.isEmpty() ? 0xFFFF4D4D : TEXT), smallGapLp());
-        String musicText = musicPlaying
-                ? tr("Да", "Yes")
-                : (musicRunning ? tr("Нет, но плеер открыт", "No, but player is open") : tr("Нет", "No"));
-        box.addView(infoRow(tr("Музыка сейчас играет", "Music playing now"), musicText, musicPlaying ? GREEN : (musicRunning ? WARN : 0xFFFF4D4D)), smallGapLp());
-        String lastTrackText;
-        int lastTrackColor;
-        if (track != null && track.hasText()) {
-            lastTrackText = track.artist.isEmpty() ? track.title : track.artist + " - " + track.title;
-            lastTrackColor = TEXT;
-        } else if (!prefs.lastSeenTrackTitle().isEmpty() || !prefs.lastSeenTrackArtist().isEmpty()) {
-            lastTrackText = prefs.lastSeenTrackArtist().isEmpty()
-                    ? prefs.lastSeenTrackTitle()
-                    : prefs.lastSeenTrackArtist() + " - " + prefs.lastSeenTrackTitle();
-            lastTrackColor = TEXT;
-        } else {
-            lastTrackText = tr("Нет данных", "No data");
-            lastTrackColor = 0xFFFF4D4D;
-        }
-        box.addView(infoRow(tr("Последний трек", "Last track"), lastTrackText, lastTrackColor), smallGapLp());
-        box.addView(infoRow(tr("Последнее системное окно", "Last system window"),
-                currentSystemWindowLabel(appState, prefs),
-                currentSystemWindowColor(appState, prefs)), smallGapLp());
-        long lastDataAgeMs = track != null && track.hasText()
-                ? System.currentTimeMillis() - track.readAt
-                : (prefs.lastSeenTrackAt() > 0L ? System.currentTimeMillis() - prefs.lastSeenTrackAt() : Long.MAX_VALUE);
-        box.addView(infoRow(tr("Последнее обновление данных", "Last data update"), formatAgeStatus(lastDataAgeMs, tr("Нет данных", "No data")), ageColor(lastDataAgeMs, 5_000L, 20_000L)), smallGapLp());
-
-        box.addView(sectionHeader(tr("Текущие настройки", "Current settings")), matchWrap());
-        box.addView(infoRow(tr("Размер текста", "Text size"), String.valueOf(prefs.textSize()), TEXT), smallGapLp());
-        box.addView(infoRow(tr("Шрифт", "Font"), OverlayFonts.nameAt(prefs.textFont()), TEXT), smallGapLp());
-        box.addView(infoRow(tr("Выравнивание текста", "Text alignment"), prefs.textAlign() == Prefs.TEXT_ALIGN_LEFT ? tr("Слева", "Left") : tr("По центру", "Center"), TEXT), smallGapLp());
-        box.addView(infoRow(tr("Прозрачность окна", "Window transparency"), prefs.windowAlpha() + "%", TEXT), smallGapLp());
-        box.addView(infoRow(tr("Время показа", "Display time"), prefs.displayWhilePlaying() ? tr("Постоянно", "Continuous") : (prefs.displayMs() / 1000) + " " + tr("сек", "sec"), TEXT), smallGapLp());
-        box.addView(infoRow(tr("Положение окна", "Window position"), positionName(prefs.selectedPosition()), TEXT), smallGapLp());
-        box.addView(infoRow(tr("Пресет дизайна", "Design preset"), String.valueOf(prefs.designPreset()), TEXT), smallGapLp());
-        box.addView(colorInfoRow(tr("Цвет окна", "Window color"), prefs.bgColor()), smallGapLp());
-        box.addView(colorInfoRow(tr("Цвет рамки окна", "Window border color"), prefs.borderColor()), smallGapLp());
-        box.addView(colorInfoRow(tr("Цвет рамок кнопок", "Control border color"), prefs.controlsBorderColor()), smallGapLp());
-        box.addView(colorInfoRow(tr("Цвет исполнителя", "Artist color"), prefs.artistColor()), smallGapLp());
-        box.addView(colorInfoRow(tr("Цвет названия песни", "Track title color"), prefs.titleColor()), smallGapLp());
-        box.addView(colorInfoRow(tr("Цвет полосы перемотки", "Seek bar color"), prefs.seekBarColor()), smallGapLp());
-        box.addView(colorInfoRow(tr("Цвет ползунка перемотки", "Seek thumb color"), prefs.seekThumbColor()), smallGapLp());
-        box.addView(infoRow(tr("Кнопки управления музыкой", "Music control buttons"), onOff(prefs.featureControls()), prefs.featureControls() ? GREEN : MUTED_2), smallGapLp());
-        box.addView(infoRow(tr("Обложка", "Album art"), onOff(prefs.featureAlbumArt()), prefs.featureAlbumArt() ? GREEN : MUTED_2), smallGapLp());
-        box.addView(infoRow(tr("Магнит окна", "Snap"), onOff(prefs.featureSnap()), prefs.featureSnap() ? GREEN : MUTED_2), smallGapLp());
-        box.addView(infoRow(tr("Приглушение при громкости", "Volume dim"), onOff(prefs.featureVolumeDim()), prefs.featureVolumeDim() ? GREEN : MUTED_2), smallGapLp());
-        box.addView(infoRow(tr("Показывать без навигатора", "Floating mode"), onOff(prefs.featureFloating()), prefs.featureFloating() ? GREEN : MUTED_2), smallGapLp());
-        box.addView(infoRow(tr("Фиксированный размер окна", "Fixed window size"), onOff(prefs.featureFixedWindow()), prefs.featureFixedWindow() ? GREEN : MUTED_2), smallGapLp());
-        box.addView(infoRow(tr("Мягкое восстановление", "Soft recovery"), onOff(prefs.featureSoftRecoverySystemWindows()), prefs.featureSoftRecoverySystemWindows() ? GREEN : MUTED_2), smallGapLp());
-        box.addView(infoRow(tr("Полоса перемотки", "Seek bar"), onOff(prefs.featureSeekBar()), prefs.featureSeekBar() ? GREEN : MUTED_2), smallGapLp());
-        box.addView(infoRow(tr("Поведение при паузе", "Pause behavior"), pauseBehaviorName(prefs.pauseBehavior()), TEXT), smallGapLp());
-
-        outer.addView(secondaryButton(tr("Готово", "Done"), v -> dialog.dismiss()), btnLp());
-        dialog.show();
-        fitDialog(dialog, true);
+        AppStateDialogHelper.show(this);
     }
 
     TextView sectionHeader(String text) {
-        TextView t = tv(text, 18, TEXT, Typeface.BOLD, Gravity.CENTER);
-        LinearLayout.LayoutParams lp = matchWrap();
-        lp.setMargins(0, Ui.dp(this, 8), 0, Ui.dp(this, 4));
-        t.setLayoutParams(lp);
-        return t;
-    }
-
-    private View infoRow(String label, String value, int valueColor) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setBackground(Ui.stroke(CARD_2, 1, STROKE_SOFT, 16, this));
-        Ui.pad(row, 14, 12, 14, 12);
-        TextView l = tv(label, 14, MUTED, Typeface.NORMAL, Gravity.CENTER);
-        TextView v = tv(value, 16, valueColor, Typeface.BOLD, Gravity.CENTER);
-        v.setLineSpacing(Ui.dp(this, 2), 1.0f);
-        row.addView(l, matchWrap());
-        row.addView(v, matchWrap());
-        return row;
-    }
-
-    private View colorInfoRow(String label, int color) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setBackground(Ui.stroke(CARD_2, 1, STROKE_SOFT, 16, this));
-        Ui.pad(row, 14, 12, 14, 12);
-
-        TextView l = tv(label, 14, MUTED, Typeface.NORMAL, Gravity.CENTER);
-        row.addView(l, matchWrap());
-
-        View swatch = new View(this);
-        GradientDrawable drawable = Ui.stroke(color, 1, 0x55FFFFFF, 8, this);
-        swatch.setBackground(drawable);
-        LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 18));
-        swatchLp.gravity = Gravity.CENTER_HORIZONTAL;
-        swatchLp.topMargin = Ui.dp(this, 6);
-        row.addView(swatch, swatchLp);
-        return row;
-    }
-
-    private String onOff(boolean value) {
-        return value ? tr("Включено", "Enabled") : tr("Выключено", "Disabled");
-    }
-
-    private String minuteWord(long value) {
-        if (!prefs.englishUi()) {
-            long mod10 = value % 10L;
-            long mod100 = value % 100L;
-            if (mod10 == 1L && mod100 != 11L) return "минута";
-            if (mod10 >= 2L && mod10 <= 4L && (mod100 < 12L || mod100 > 14L)) return "минуты";
-            return "минут";
-        }
-        return value == 1L ? "minute" : "minutes";
-    }
-
-    private String hourWord(long value) {
-        if (!prefs.englishUi()) {
-            long mod10 = value % 10L;
-            long mod100 = value % 100L;
-            if (mod10 == 1L && mod100 != 11L) return "час";
-            if (mod10 >= 2L && mod10 <= 4L && (mod100 < 12L || mod100 > 14L)) return "часа";
-            return "часов";
-        }
-        return value == 1L ? "hour" : "hours";
-    }
-
-    private String pauseBehaviorName(int value) {
-        if (value == Prefs.PAUSE_BEHAVIOR_HIDE) return tr("Скрывать окно", "Hide the window");
-        if (value == Prefs.PAUSE_BEHAVIOR_SHORT) return tr("Ненадолго оставить и скрыть", "Keep briefly, then hide");
-        return tr("Оставлять окно", "Keep the window");
-    }
-
-    private String positionName(int value) {
-        switch (value) {
-            case 0: return tr("Верх слева", "Top left");
-            case 1: return tr("Верх по центру", "Top center");
-            case 2: return tr("Верх справа", "Top right");
-            case 3: return tr("Между верхом и центром слева", "Upper middle left");
-            case 4: return tr("Между верхом и центром по центру", "Upper middle center");
-            case 5: return tr("Между верхом и центром справа", "Upper middle right");
-            case 6: return tr("По центру слева", "Middle left");
-            case 7: return tr("Центр", "Center");
-            case 8: return tr("По центру справа", "Middle right");
-            case 9: return tr("Между центром и низом слева", "Lower middle left");
-            case 10: return tr("Между центром и низом по центру", "Lower middle center");
-            case 11: return tr("Между центром и низом справа", "Lower middle right");
-            case 12: return tr("Низ слева", "Bottom left");
-            case 13: return tr("Низ по центру", "Bottom center");
-            case 14: return tr("Низ справа", "Bottom right");
-            default: return String.valueOf(value);
-        }
-    }
-
-    private String currentSystemWindowLabel(AppStateDetector.Result appState, Prefs prefs) {
-        if (appState != null && appState.reverseCameraActive) return tr("Задний ход", "Reverse camera");
-        if (appState != null && appState.volumeUiActive) return tr("Окно громкости", "Volume window");
-        if (appState != null && appState.transientOverlay) return tr("Временное внешнее окно", "Transient external window");
-        String persisted = prefs.lastSystemWindowType();
-        if ("reverse".equals(persisted)) return tr("Задний ход", "Reverse camera");
-        if ("volume".equals(persisted)) return tr("Окно громкости", "Volume window");
-        if ("conflict".equals(persisted)) return tr("Приоритетное приложение", "Priority app");
-        if ("transient".equals(persisted)) return tr("Временное внешнее окно", "Transient external window");
-        return tr("Нет", "None");
-    }
-
-    private int currentSystemWindowColor(AppStateDetector.Result appState, Prefs prefs) {
-        if (appState != null && (appState.reverseCameraActive || appState.volumeUiActive || appState.transientOverlay)) return WARN;
-        long at = prefs.lastSystemWindowAt();
-        if (at <= 0L) return GREEN;
-        long ageMs = System.currentTimeMillis() - at;
-        return ageColor(ageMs, 15_000L, 120_000L);
+        return AppStateDialogHelper.sectionHeader(this, text);
     }
 
     private void checkAndRecover() {
@@ -911,6 +358,29 @@ public class MainActivity extends Activity {
         int valueEnd = valueStart + value.length();
         sb.setSpan(new ForegroundColorSpan(valueColor), valueStart, valueEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
+
+    String compatibilityModeLabel() {
+        int stored = prefs.compatibilityMode();
+        int effective = prefs.effectiveCompatibilityMode();
+        String effectiveLabel = compatibilityModeEffectiveLabel(effective);
+        if (stored == Prefs.COMPATIBILITY_AUTO) {
+            return tr("Авто", "Auto") + " (" + effectiveLabel + ")";
+        }
+        return effectiveLabel;
+    }
+
+    String compatibilityModeEffectiveLabel(int mode) {
+        switch (mode) {
+            case Prefs.COMPATIBILITY_TOPWAY_TS10S:
+                return "Topway";
+            case Prefs.COMPATIBILITY_XIAOMI_MIUI:
+                return "Xiaomi / MIUI";
+            case Prefs.COMPATIBILITY_STANDARD:
+            default:
+                return tr("Стандартный Android", "Standard Android");
+        }
+    }
+
     private void requestPostNotificationsRuntimeOnly() {
         try {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -942,11 +412,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    private boolean hasPostNotificationsPermission() {
+    boolean hasPostNotificationsPermission() {
         return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private boolean notificationAccessEnabled(Context c) {
+    boolean notificationAccessEnabled(Context c) {
         try {
             String s = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
             return s != null && s.toLowerCase(Locale.ROOT).contains(c.getPackageName().toLowerCase(Locale.ROOT));
@@ -1012,7 +482,7 @@ public class MainActivity extends Activity {
         b.setTextSize(15);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setBackground(gradientButton(prefs.accentColor(), lighten(prefs.accentColor(), 30), 18));
+        b.setBackground(glassAccentButtonBg(prefs.accentColor(), lighten(prefs.accentColor(), 26), 18));
         if (l != null) b.setOnClickListener(l);
         return b;
     }
@@ -1024,7 +494,7 @@ public class MainActivity extends Activity {
         b.setTextSize(15);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setBackground(gradientButton(0xFF2DDFFF, 0xFFC85BFF, 18));
+        b.setBackground(glassAccentButtonBg(0xFF27D7F6, 0xFF8B62FF, 18));
         if (l != null) b.setOnClickListener(l);
         return b;
     }
@@ -1043,7 +513,7 @@ public class MainActivity extends Activity {
         b.setMinimumWidth(0);
         b.setIncludeFontPadding(false);
         b.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
-        b.setBackground(Ui.stroke(CARD_2, 1, STROKE, 16, this));
+        b.setBackground(glassButtonBg(16));
         if (l != null) b.setOnClickListener(l);
         return b;
     }
@@ -1060,33 +530,21 @@ public class MainActivity extends Activity {
         return g;
     }
 
+    LayerDrawable appBackground() { return UiStyleHelper.appBackground(this); }
+
     GradientDrawable gradientButton(int left, int right, int radius) {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{left, right});
         g.setCornerRadius(Ui.dp(this, radius));
         return g;
     }
 
-    GradientDrawable cardBg(int radius) {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{CARD_TOP, CARD});
-        g.setCornerRadius(Ui.dp(this, radius));
-        g.setStroke(Ui.dp(this, 1), STROKE_SOFT);
-        return g;
-    }
+    LayerDrawable cardBg(int radius) { return UiStyleHelper.cardBg(this, radius); }
+    LayerDrawable menuBg() { return UiStyleHelper.menuBg(this, 18); }
+    LayerDrawable glassRowBg() { return UiStyleHelper.rowBg(this, 18); }
+    LayerDrawable glassButtonBg(int radius) { return UiStyleHelper.buttonBg(this, radius); }
+    LayerDrawable glassAccentButtonBg(int left, int right, int radius) { return UiStyleHelper.accentButtonBg(this, left, right, radius); }
 
-    GradientDrawable menuBg() {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF1A263B, 0xFF131E30});
-        g.setCornerRadius(Ui.dp(this, 18));
-        g.setStroke(Ui.dp(this, 1), STROKE_SOFT);
-        return g;
-    }
-
-    int lighten(int color, int amount) {
-        int a = Color.alpha(color);
-        int r = Math.min(255, Color.red(color) + amount);
-        int g = Math.min(255, Color.green(color) + amount);
-        int b = Math.min(255, Color.blue(color) + amount);
-        return Color.argb(a, r, g, b);
-    }
+    int lighten(int color, int amount) { return UiStyleHelper.lighten(color, amount); }
 
     Dialog fullDialog() {
         Dialog d = new Dialog(this);
@@ -1098,7 +556,7 @@ public class MainActivity extends Activity {
     LinearLayout dialogRoot() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(gradient(BG, BG_2, 0));
+        box.setBackground(appBackground());
         Ui.pad(box, 18, 20, 18, 16);
         return box;
     }
